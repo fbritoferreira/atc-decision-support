@@ -1,0 +1,9 @@
+timestamp_utc,icao,a,a_type,a_phase,a_runway,a_hdg,a_alt,b,b_type,b_phase,b_runway,b_hdg,b_alt,horiz_nm,vert_ft,cross_track_nm,along_track_nm,ft_per_nm,critical,both_arrivals,same_runway
+2026-09-01T18:55:53.920Z,KBOS,GPD853,arrival,approach,,97,675,TLK604,arrival,approach,,96,125,1.86,550,0.02,1.86,296,false,true,
+2026-09-01T19:27:53.903Z,KBOS,EJA949,arrival,approach,,97,650,N18YP,arrival,approach,,98,25,1.97,625,0.01,1.97,317,false,true,
+2026-09-01T19:38:53.962Z,KBOS,KAP406,departure,departed,22R,203,200,JBU1926,arrival,final,22L,200,50,1.27,150,0.24,1.24,118,false,false,false
+2026-09-01T20:43:00.303Z,KBOS,KAP5061,arrival,final,22L,200,175,UAL754,departure,departed,15R,135,100,1.80,75,0.29,1.77,42,false,false,false
+2026-09-01T21:42:54.113Z,KBOS,UAL800,departure,departed,22R,200,250,DAL1205,arrival,final,22L,200,150,1.81,100,0.24,1.80,55,false,false,false
+2026-09-01T22:02:54.756Z,KBOS,KAP15,departure,departed,27,275,1200,EJA462,departure,departed,22L,178,1300,1.67,100,1.38,0.95,60,false,false,false
+2026-09-01T22:07:54.253Z,KBOS,KAP734,departure,departed,27,231,1375,ENY3408,departure,departed,22R,200,600,1.62,775,0.54,1.52,480,false,false,false
+2026-09-01T22:12:54.202Z,KBOS,DAL2782,departure,departed,22R,200,75,KAP1838,arrival,final,22L,200,50,1.30,25,0.23,1.28,19,false,false,false

@@ -1,0 +1,5 @@
+timestamp_utc,icao,runway,lead,lead_wake,trail,trail_wake,gap_nm,required_nm,cross_track_nm,along_track_nm,margin_nm,vert_gap_ft,within_band,lead_alt_ft,trail_alt_ft,lead_eta_min,trail_eta_min,lead_type,lead_cwt,trail_type,trail_cwt
+2026-08-30T14:40:31.940Z,KATL,08L,DAL2365,medium,DAL455,medium,2.49,2.5,0.01,2.49,-0.01,875,true,700,1575,1.35,2.34,A321,F,A320,F
+2026-08-30T14:55:32.039Z,KATL,09R,DAL1627,medium,DAL644,medium,2.81,2.5,0.01,2.81,0.31,875,true,775,1650,1.64,2.55,A321,F,A321,F
+2026-08-30T15:12:31.973Z,KATL,08L,RPA4600,light,DAL2777,medium,2.60,2.5,0.02,2.60,0.10,825,true,850,1675,1.47,2.44,E75L,G,A321,F
+2026-08-30T15:35:32.008Z,KATL,08L,DAL1180,medium,AAL1659,medium,2.42,2.5,0.02,2.42,-0.08,800,true,850,1650,1.53,2.48,A321,F,A319,F

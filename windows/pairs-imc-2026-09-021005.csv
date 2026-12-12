@@ -1,0 +1,1 @@
+timestamp_utc,icao,runway,lead,lead_wake,trail,trail_wake,gap_nm,required_nm,cross_track_nm,along_track_nm,margin_nm,vert_gap_ft,within_band,lead_alt_ft,trail_alt_ft,lead_eta_min,trail_eta_min,lead_type,lead_cwt,trail_type,trail_cwt

@@ -1,0 +1,1 @@
+timestamp_utc,icao,a,a_type,a_phase,a_runway,a_hdg,a_alt,b,b_type,b_phase,b_runway,b_hdg,b_alt,horiz_nm,vert_ft,cross_track_nm,along_track_nm,a_ct_own_nm,b_ct_own_nm,ft_per_nm,critical,both_arrivals,same_runway

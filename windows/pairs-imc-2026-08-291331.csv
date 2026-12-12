@@ -1,0 +1,2 @@
+timestamp_utc,icao,runway,lead,lead_wake,trail,trail_wake,gap_nm,required_nm,cross_track_nm,along_track_nm,margin_nm,vert_gap_ft,within_band,lead_alt_ft,trail_alt_ft,lead_eta_min,trail_eta_min,lead_type,lead_cwt,trail_type,trail_cwt
+2026-08-29T15:14:17.218Z,KSEA,16R,ASA607,medium,N53UB,light,4.29,2.5,0.64,4.24,1.79,-450,true,850,400,1.95,3.41,B739,F,C56X,H
