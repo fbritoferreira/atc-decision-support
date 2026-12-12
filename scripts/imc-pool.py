@@ -85,6 +85,19 @@ SUPERSEDED_WINDOWS = [
     "tuned11",
 ]
 
+# Windows sampled after the papers' pool closed, cited by name in a document
+# and pooled by nothing. Recorded so that a cited tag can be told from a typo
+# on a clean clone, as with the list above. A window listed here ran under the
+# corrected doctrine; it stays out of CORRECTED_WINDOWS because the papers'
+# pooled figures stop at an earlier window and say so.
+UNPOOLED_WINDOWS = [
+    # KATL, KDFW, KMIA, KORD, 2026-12-12 01:37Z to 07:35Z. Every snapshot was
+    # in visual conditions despite the tag, at night. Three admitted wake
+    # pairs, two violating, no leader within 50 ft of field level. Three pairs
+    # are too few to cite a rate from.
+    "imc-2026-12-120137",
+]
+
 CORRECTED_WINDOWS = [
     "tuned12",
     "tuned13",
@@ -344,7 +357,7 @@ def main():
     if not args and os.path.isdir("data"):
         # Both lists, or a superseded window whose dump is present reports as
         # unlisted while sitting in the list written to record it.
-        known = set(CORRECTED_WINDOWS) | set(SUPERSEDED_WINDOWS)
+        known = set(CORRECTED_WINDOWS) | set(SUPERSEDED_WINDOWS) | set(UNPOOLED_WINDOWS)
         found = sorted(
             f[len("pairs-"):-len(".csv")]
             for f in os.listdir("data")
