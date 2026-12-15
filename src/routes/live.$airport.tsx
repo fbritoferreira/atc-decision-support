@@ -176,7 +176,11 @@ function LiveDashboard({ icao }: { icao: string }) {
           <div className="font-mono text-lg font-bold tracking-wider text-[var(--color-phosphor)]">
             {apt.icao} TWR
           </div>
-          <div className="font-mono text-lg text-[var(--color-text)] tabular-nums">
+          {/* Prerendered at build time, hydrated at visit time: the minute differs. */}
+          <div
+            suppressHydrationWarning
+            className="font-mono text-lg text-[var(--color-text)] tabular-nums"
+          >
             {formatClock(state.clockMin)}
           </div>
           <div className="flex items-center gap-2">

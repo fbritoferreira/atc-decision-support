@@ -39,6 +39,11 @@ Notable changes to this project. Versions follow the tags in this repository.
 - A page that fails to prerender now fails the build, and the prerender
   preview server binds to 127.0.0.1. With `failOnError` off, a build on which
   every page failed produced no HTML and exited 0.
+- Accessibility: zero-count severity chips and the runway occupant label meet
+  4.5:1 contrast, links on the about page are underlined, and the live page
+  no longer raises a hydration error on load.
+- The about page states the registry's airport count and links this
+  repository.
 - The suite holds 332 tests.
 - `scripts/verify-paper-claims.mjs` and `scripts/verify-like-ci.sh` are no
   longer distributed here. Both check documents kept outside this repository.

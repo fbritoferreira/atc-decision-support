@@ -79,12 +79,6 @@ body {
   color: var(--color-text-dim);
 }
 
-/* Retained for the radar sweep only. Text never glows: glow blurs edges and
-   costs legibility at exactly the distance this display is read from. */
-.phosphor-glow {
-  text-shadow: 0 0 6px currentColor;
-}
-
 .radar-canvas {
   background: #050e11;
 }
@@ -102,8 +96,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* A zero count goes quiet by dropping its severity colour, not by fading:
+   at 0.35 opacity the red chip was 1.6:1 against the panel. The severity
+   colour is set inline, hence !important. */
 .sev-chip[data-zero="true"] {
-  opacity: 0.35;
+  color: var(--color-text-dim) !important;
   border-style: dashed;
   font-weight: 400;
 }

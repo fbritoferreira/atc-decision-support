@@ -1,3 +1,4 @@
+import { AIRPORTS } from "#/sim/airports";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { seo } from "#/lib/seo";
 
@@ -55,7 +56,7 @@ function About() {
         </h2>
         <ul className="mb-8 list-none space-y-2 p-0 text-[14px] leading-relaxed">
           <li>
-            <Link to="/" className="text-[var(--color-advisory)]">
+            <Link to="/" className="text-[var(--color-advisory)] underline">
               Scenarios
             </Link>
             <span className="text-[var(--color-text-dim)]">
@@ -68,17 +69,17 @@ function About() {
             </span>
           </li>
           <li>
-            <Link to="/live" className="text-[var(--color-advisory)]">
+            <Link to="/live" className="text-[var(--color-advisory)] underline">
               Live mode
             </Link>
             <span className="text-[var(--color-text-dim)]">
               {" "}
-              — the same detector population running on live ADS-B and METAR for
-              six US airports. No key required.
+              — the same detector population running on live ADS-B and METAR for{" "}
+              {Object.keys(AIRPORTS).length} airports. No key required.
             </span>
           </li>
           <li>
-            <Link to="/squawks" className="text-[var(--color-advisory)]">
+            <Link to="/squawks" className="text-[var(--color-advisory)] underline">
               Squawks
             </Link>
             <span className="text-[var(--color-text-dim)]">
@@ -93,13 +94,13 @@ function About() {
         </h2>
         <p className="mb-8 text-[14px] leading-relaxed text-[var(--color-text-dim)]">
           Live traffic from{" "}
-          <a href="https://adsb.lol" className="text-[var(--color-advisory)]">
+          <a href="https://adsb.lol" className="text-[var(--color-advisory)] underline">
             adsb.lol
           </a>
           , a volunteer ADS-B network. Weather from the{" "}
           <a
             href="https://aviationweather.gov"
-            className="text-[var(--color-advisory)]"
+            className="text-[var(--color-advisory)] underline"
           >
             NOAA Aviation Weather Center
           </a>
@@ -114,14 +115,14 @@ function About() {
           Filipe Brito Ferreira ·{" "}
           <a
             href="mailto:me@fbritoferreira.com"
-            className="text-[var(--color-advisory)]"
+            className="text-[var(--color-advisory)] underline"
           >
             me@fbritoferreira.com
           </a>{" "}
           ·{" "}
           <a
             href="https://www.fbritoferreira.com"
-            className="text-[var(--color-advisory)]"
+            className="text-[var(--color-advisory)] underline"
           >
             fbritoferreira.com
           </a>
@@ -130,12 +131,19 @@ function About() {
           at{" "}
           <a
             href="https://www.fbritoferreira.com/research/atc-decision-support/"
-            className="text-[var(--color-advisory)]"
+            className="text-[var(--color-advisory)] underline"
           >
             A Multi-Detector Decision-Support Architecture for Air Traffic
             Control
           </a>
-          . The source repository is scheduled for publication under Apache-2.0.
+          . The source is published under Apache-2.0 at{" "}
+          <a
+            href="https://github.com/fbritoferreira/atc-decision-support"
+            className="text-[var(--color-advisory)] underline"
+          >
+            github.com/fbritoferreira/atc-decision-support
+          </a>
+          .
         </p>
 
         <Link

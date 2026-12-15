@@ -31,11 +31,7 @@ export function RunwayGatePanel({ state }: Props) {
                   </span>
                   <span className="text-[var(--color-text-dim)] text-[12px]">{r.mode}</span>
                   <span
-                    className={
-                      using
-                        ? "phosphor-glow"
-                        : "text-[var(--color-text-dim)]"
-                    }
+                    className={using ? undefined : "text-[var(--color-text-dim)]"}
                     style={using ? { color: palette.stroke } : undefined}
                   >
                     {using ? using.callsign : "clear"}
