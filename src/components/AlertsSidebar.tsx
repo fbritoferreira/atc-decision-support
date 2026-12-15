@@ -1,3 +1,4 @@
+import { GROUND_CONTROL_CATEGORIES } from "#/sim/rules";
 import type { Alert, AlertSeverity, TrackedAlert } from "#/sim/types";
 
 type Props = {
@@ -98,11 +99,14 @@ export function AlertsSidebar({ alerts, onHover, tracked }: Props) {
   // instead of blinking out.
   const clearing = (tracked ?? []).filter((t) => t.stale && t.suppressedBy === undefined);
 
+  const tower = alerts.filter((a) => !GROUND_CONTROL_CATEGORIES.has(a.category));
+  const ground = alerts.filter((a) => GROUND_CONTROL_CATEGORIES.has(a.category));
+
   return (
     <aside className="panel w-[400px] shrink-0 flex flex-col min-h-0">
       <div className="panel-header flex items-center justify-between">
         <span>Alerts</span>
-        <span className="font-mono tabular-nums">{alerts.length}</span>
+        <span className="font-mono tabular-nums">{tower.length}</span>
       </div>
 
       <div className="flex-1 overflow-y-auto">
@@ -116,7 +120,16 @@ export function AlertsSidebar({ alerts, onHover, tracked }: Props) {
             </div>
           </div>
         )}
-        {alerts.map((a) => (
+        {tower.map((a) => (
+          <AlertCard key={a.id} a={a} onHover={onHover} />
+        ))}
+        {ground.length > 0 && (
+          <div className="panel-header flex items-center justify-between">
+            <span>Ground control</span>
+            <span className="font-mono tabular-nums">{ground.length}</span>
+          </div>
+        )}
+        {ground.map((a) => (
           <AlertCard key={a.id} a={a} onHover={onHover} />
         ))}
         {clearing.map((a) => (

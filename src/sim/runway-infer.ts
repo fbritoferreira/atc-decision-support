@@ -58,6 +58,40 @@ const MAX_DEPARTURE_ALONG_TRACK_NM = 8;
 const MAX_CROSS_TRACK_NM = 0.6;
 
 /**
+ * An arrival more than 0.2 NM off a centreline whose track points more than
+ * ten degrees further away from it is leaving that approach, not flying it.
+ * An intercept closes on the line and an established aircraft tracks along
+ * it, so neither meets both conditions; the input is true track over the
+ * ground, so a crosswind crab does not appear in it.
+ *
+ * Measured on the archived positions of 30 January 2025 at Reagan National:
+ * four aircraft in twenty minutes approached runway 01 and circled to land on
+ * 33, and each kept runway 01 for 30 to 50 seconds while tracking away from
+ * it, until it had drifted past the 0.6 NM strip. Costed on that recording
+ * and on twenty minutes at Kennedy: 41 of 690 and 29 of 788 arrival
+ * attributions removed, seven alerts gone, none added, no proximity alert
+ * changed.
+ */
+const LEAVING_OFFSET_DEG = 10;
+const LEAVING_CROSS_TRACK_NM = 0.2;
+const leavingCentreline = (
+  headingDeg: number,
+  posNm: { x: number; y: number },
+  end: EndGeometry,
+  delta: number,
+  cross: number,
+): boolean => {
+  if (delta <= LEAVING_OFFSET_DEG || cross <= LEAVING_CROSS_TRACK_NM)
+    return false;
+  const side =
+    (posNm.x - end.threshold.x) * end.course.y -
+    (posNm.y - end.threshold.y) * end.course.x;
+  const track = (headingDeg * Math.PI) / 180;
+  const drift = Math.sin(track) * end.course.y - Math.cos(track) * end.course.x;
+  return side * drift > 0;
+};
+
+/**
  * Attribute an aircraft to a runway end.
  *
  * With end geometry and a position (live path at airports the coordinate file
@@ -153,10 +187,11 @@ export const inferRunway = (
         // Past the threshold, climbing away, and not so far that a turn on
         // course has probably happened.
         if (along > 0 || -along > MAX_DEPARTURE_ALONG_TRACK_NM) continue;
-      } else if (along < 0) {
+      } else if (along < 0 || leavingCentreline(headingDeg, posNm, end, delta, cross)) {
         // An arrival past its own threshold has landed; it is not on approach
         // to this end. Previously unchecked, which let a rolling-out arrival
-        // keep the attribution of the runway it had just used.
+        // keep the attribution of the runway it had just used. One tracking
+        // away from the centreline is not on approach to it either.
         continue;
       }
       if (!best || cross < best.cross || (cross === best.cross && delta < best.delta)) {

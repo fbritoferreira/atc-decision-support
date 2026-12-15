@@ -571,7 +571,9 @@ process.on("SIGINT", printSummariesAndExit);
 process.on("SIGTERM", printSummariesAndExit);
 
 const sampleOne = async (ctx) => {
-  const { flights, contacts } = await fetchLiveTrafficDetailed(ctx.airport);
+  // The previous snapshot's flights go in, as the operator display passes
+  // them, so a contact already held keeps its class through a turn.
+  const { flights, contacts } = await fetchLiveTrafficDetailed(ctx.airport, ctx.state.flights);
 
   // Zero contacts within 40 NM of a registry airport is a throttled feed,
   // not an empty sky (both upstreams soft-throttle with 200-and-empty).

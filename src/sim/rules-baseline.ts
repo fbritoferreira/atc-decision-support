@@ -17,6 +17,7 @@
 import type { Alert, Flight, Runway, SimState } from "./types";
 import type { CwtCategory } from "./types-cwt";
 import { cwtFromType } from "./cwt-lookup";
+import { centrelineSpacingNm } from "./runway-geometry";
 
 // FAA Consolidated Wake Turbulence on-approach minima, NM, [leader][follower];
 // JO 7110.65 5-5-4 TBL 5-5-2, null where the table is blank and radar
@@ -356,8 +357,12 @@ export const runBaselineRules = (state: SimState): Alert[] => {
         const pb = b.assignedRunway;
         const na = pa ? Number.parseInt(pa.match(/\d+/)?.[0] ?? "", 10) : Number.NaN;
         const nb = pb ? Number.parseInt(pb.match(/\d+/)?.[0] ?? "", 10) : Number.NaN;
+        // And the same revision again: a pair closer than 0.7 of its runways'
+        // centreline spacing is not on those centrelines, so it is not demoted.
+        const spacingNm = centrelineSpacingNm(state.sectorId, pa, pb);
+        const insideSpacing = spacingNm !== undefined && horizNm < 0.7 * spacingNm;
         const parallel =
-          !critical && !!pa && !!pb && pa !== pb && !Number.isNaN(na) && !Number.isNaN(nb) &&
+          !critical && !insideSpacing && !!pa && !!pb && pa !== pb && !Number.isNaN(na) && !Number.isNaN(nb) &&
           Math.min(Math.abs(na - nb), 36 - Math.abs(na - nb)) <= 1;
         alerts.push({
           id: `prox-${key}`,

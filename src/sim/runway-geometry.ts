@@ -15,7 +15,7 @@
  * variation the old heuristic ignored reaches 13 degrees at the New York
  * fields.
  */
-import { type Airport, latLonToLocalNm } from "./airports";
+import { AIRPORTS, type Airport, latLonToLocalNm } from "./airports";
 import type { Runway } from "./types";
 import { RUNWAY_ENDS } from "./runway-ends-data";
 
@@ -86,6 +86,28 @@ export const crossTrackToEndNm = (pos: { x: number; y: number }, end: EndGeometr
  * on the approach side, negative once past the threshold (rollout or
  * overflight).
  */
+/**
+ * Distance between the centrelines of two runways at the airport a sector id
+ * opens with ("KJFK TWR"), or undefined where that airport has no surveyed
+ * ends or either runway is not among them. A live flight carries the end it
+ * lands on ("31L") and a scenario carries the strip ("13R/31L"); either names
+ * the same line.
+ */
+export const centrelineSpacingNm = (
+  sectorId: string,
+  runwayA: string | undefined,
+  runwayB: string | undefined,
+): number | undefined => {
+  const airport = AIRPORTS[sectorId.slice(0, 4)];
+  if (!airport) return undefined;
+  const ends = airportEndGeometries(airport);
+  const endOf = (runway: string | undefined) =>
+    ends.find((e) => e.endLabel === runway || e.runwayId === runway);
+  const endA = endOf(runwayA);
+  const endB = endOf(runwayB);
+  return endA && endB ? crossTrackToEndNm(endA.threshold, endB) : undefined;
+};
+
 export const alongTrackToThresholdNm = (pos: { x: number; y: number }, end: EndGeometry): number => {
   const wx = pos.x - end.threshold.x;
   const wy = pos.y - end.threshold.y;

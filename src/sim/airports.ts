@@ -260,7 +260,7 @@ export const AIRPORTS: Record<string, Airport> = {
     runways: [
       { id: "01/19", headingDeg: 6, lengthFt: 7169, mode: "mixed", surfaceFriction: "dry" },
       { id: "04/22", headingDeg: 36, lengthFt: 5000, mode: "mixed", surfaceFriction: "dry" },
-      { id: "15/33", headingDeg: 154, lengthFt: 5204, mode: "mixed", surfaceFriction: "dry" },
+      { id: "15/33", headingDeg: 153, lengthFt: 5204, mode: "mixed", surfaceFriction: "dry" },
     ],
     gates: [],
   },
@@ -343,6 +343,19 @@ export const AIRPORTS: Record<string, Airport> = {
     runways: [
       { id: "06L/24R", headingDeg: 58, lengthFt: 9000, mode: "mixed", surfaceFriction: "dry" },
       { id: "06R/24L", headingDeg: 58, lengthFt: 9953, mode: "mixed", surfaceFriction: "dry" },
+    ],
+    gates: [],
+  },
+  KLGA: {
+    icao: "KLGA",
+    iata: "LGA",
+    name: "LaGuardia Airport",
+    city: "New York",
+    arp: { lat: 40.7772, lon: -73.8726 },
+    elevationFt: 21,
+    runways: [
+      { id: "04/22", headingDeg: 45, lengthFt: 7002, mode: "mixed", surfaceFriction: "dry" },
+      { id: "13/31", headingDeg: 135, lengthFt: 7002, mode: "mixed", surfaceFriction: "dry" },
     ],
     gates: [],
   },

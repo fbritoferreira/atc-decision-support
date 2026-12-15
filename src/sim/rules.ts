@@ -1,5 +1,6 @@
 import { heightAboveFieldFt, LANDED_HEIGHT_FT } from "./height-above-field";
-import type { Alert, Flight, Runway, SimState } from "./types";
+import { centrelineSpacingNm } from "./runway-geometry";
+import type { Alert, Flight, Runway, SimState, SurfaceContact } from "./types";
 import type { CwtCategory } from "./types-cwt";
 import { cwtFromType } from "./cwt-lookup";
 
@@ -575,8 +576,82 @@ const detectRunwayConflicts = (state: SimState): Alert[] => {
     // The lateral clustering built for this branch is retained: it is what
     // wake pairing now uses to tell one approach path from a parallel.
   }
+  return [...alerts, ...runwayOccupied(state)];
+};
+
+/** At or above this ground speed along a runway an aircraft is taking off or landing, not taxiing. */
+const ROLLING_KTS = 40;
+/**
+ * A contact reporting an altitude is on or over the runway below this height.
+ * Wide, because without an altimeter setting the pressure altitude is off by
+ * up to several hundred feet, and an aircraft on its takeoff roll can already
+ * be sending airborne messages: Republic 4736 did at LaGuardia on 6 May 2025,
+ * at 99 kt and a pressure altitude of minus 175 ft.
+ */
+const OVER_RUNWAY_FT = 400;
+
+/**
+ * An aircraft rolling along a runway with another on the same runway ahead of
+ * it, on the ground at taxi speed. The condition the surface contacts exist
+ * for, and the one a former FAA tower supervisor named as the alert he would
+ * most want. Costed before it was built on two whole archive days at
+ * LaGuardia, Kennedy and Newark: two pairs in six airport-days, one of them
+ * the LaGuardia rejected takeoff.
+ *
+ * It sees aircraft only. A vehicle carries no transponder in this feed, so
+ * the fire truck struck on runway 4 at LaGuardia on 23 March 2026 was never
+ * in the data.
+ */
+const runwayOccupied = (state: SimState): Alert[] => {
+  const { fieldElevationFt } = state;
+  const { altimeterHpa } = state.weather;
+  const low = (c: SurfaceContact) =>
+    c.altitudeFt === undefined ||
+    fieldElevationFt === undefined ||
+    (altimeterHpa === undefined
+      ? c.altitudeFt - fieldElevationFt
+      : heightAboveFieldFt(c.altitudeFt, fieldElevationFt, altimeterHpa)) < OVER_RUNWAY_FT;
+  const surface = (state.surface ?? []).filter(low);
+  const alerts: Alert[] = [];
+  for (const roller of surface) {
+    if (roller.speedKts < ROLLING_KTS || roller.direction === 0) continue;
+    for (const ahead of surface) {
+      const aheadNm = (ahead.alongNm - roller.alongNm) * roller.direction;
+      if (
+        ahead.id === roller.id ||
+        ahead.runwayId !== roller.runwayId ||
+        ahead.altitudeFt !== undefined ||
+        ahead.speedKts >= ROLLING_KTS ||
+        aheadNm <= 0
+      )
+        continue;
+      const feet = Math.round((aheadNm * 6076.12) / 10) * 10;
+      alerts.push({
+        id: `rwy-occupied-${roller.runwayId}-${roller.id}-${ahead.id}`,
+        severity: "critical",
+        category: "runway-conflict",
+        title: `${roller.runwayId} occupied ahead of ${roller.callsign}`,
+        detail: `${roller.callsign} at ${Math.round(roller.speedKts)} kt on the runway, ${ahead.callsign} ${feet} ft ahead at ${Math.round(ahead.speedKts)} kt`,
+        flightIds: [roller.id, ahead.id],
+        reason: `Two aircraft are on runway ${roller.runwayId} and one of them is rolling toward the other.`,
+        suggestedAction: `Stop ${roller.callsign}, or send it around if it is landing; confirm ${ahead.callsign} is clear before the runway is used.`,
+        createdAtTick: state.tick,
+        runwayId: roller.runwayId,
+      });
+    }
+  }
   return alerts;
 };
+
+/**
+ * Alert categories that belong to ground control and not to the local (tower)
+ * position. A former FAA tower supervisor, asked in December 2026 which of
+ * the eleven detectors he would switch off first, named gate conflict: it is
+ * not a matter for local control. The detector still runs, since the corpus
+ * measurements include it; the interface lists these under their own heading
+ * below the tower alerts and leaves them out of the tower count.
+ */
+export const GROUND_CONTROL_CATEGORIES: ReadonlySet<Alert["category"]> = new Set(["gate-conflict"]);
 
 const detectGateConflicts = (state: SimState): Alert[] => {
   const alerts: Alert[] = [];
@@ -1245,6 +1320,29 @@ const parallelRunwayPair = (a: Flight, b: Flight): boolean => {
   return Math.min(d, 36 - d) <= 1;
 };
 
+/**
+ * The share of their runways' centreline spacing a pair must keep to be read
+ * as a parallel approach.
+ *
+ * Two aircraft each on its own centreline cannot be closer together than the
+ * centrelines are. `parallelRunwayPair` compares runway labels only, so until
+ * 2026-12-15 an aircraft that had left its course toward the other runway was
+ * still "abreast on parallel approaches" for as long as attribution held its
+ * label, and attribution holds within 0.6 NM of a centreline. The 20 April
+ * 2026 event at Kennedy is that case: replayed from archived ADS-B, the pair
+ * was demoted to advisory at 0.56 NM apart on runways whose centrelines are
+ * 1.10 NM apart, a ratio of 0.51 (finding 311).
+ *
+ * 0.7 is measured and not chosen for that one event. Across the twelve
+ * recorded live windows, 2,896 pair rows were demoted as parallel; the
+ * smallest ratio of separation to spacing among them was 0.74, and 0.21 per
+ * cent sat below 0.9. A gate at 0.7 therefore changes none of those rows and
+ * returns the Kennedy pair to warning. A heading test was measured first and
+ * rejected: 9 per cent of the demoted rows differ by more than ten degrees,
+ * most of them departures turning away from each other at Atlanta and Dallas.
+ */
+const PARALLEL_MIN_SPACING_SHARE = 0.7;
+
 const detectProximityConflict = (state: SimState): Alert[] => {
   const alerts: Alert[] = [];
   // Airborne departures are included. The filter previously excluded phase
@@ -1295,7 +1393,13 @@ const detectProximityConflict = (state: SimState): Alert[] => {
         // so the pair stays visible without claiming operator attention. The
         // tau test above is unaffected, so a genuine blunder on parallels
         // still escalates to critical.
-        const parallel = !critical && parallelRunwayPair(a, b);
+        //
+        // Unless the pair is closer than its runways are, which no pair on
+        // its own centrelines can be: see PARALLEL_MIN_SPACING_SHARE.
+        const spacingNm = centrelineSpacingNm(state.sectorId, a.assignedRunway, b.assignedRunway);
+        const insideSpacing =
+          spacingNm !== undefined && horizNm < PARALLEL_MIN_SPACING_SHARE * spacingNm;
+        const parallel = !critical && !insideSpacing && parallelRunwayPair(a, b);
         alerts.push({
           id: `prox-${key}`,
           severity: critical ? "critical" : parallel ? "advisory" : "warning",

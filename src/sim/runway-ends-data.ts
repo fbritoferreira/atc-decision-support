@@ -2,10 +2,23 @@
  * Runway end coordinates for every strip in the registry, WGS-84 degrees.
  *
  * Sources, in order of authority:
- * - US airports (KJFK, KLAX, KSFO, KORD, KATL, KDEN, KDFW, KSEA, KBOS, KMIA):
- *   FAA NASR 28-day subscription, cycle 2026-08-06, APT_RWY_END.csv
- *   LAT_DECIMAL/LONG_DECIMAL. The FAA's own surveyed end positions, public
- *   domain, and the citable source for US threshold geometry.
+ * - US airports, all eighteen: FAA NASR 28-day subscription,
+ *   APT_RWY_END.csv LAT_DECIMAL/LONG_DECIMAL. The FAA's own surveyed end
+ *   positions, public domain, and the citable source for US threshold
+ *   geometry. The ten original fields (KJFK, KLAX, KSFO, KORD, KATL, KDEN,
+ *   KDFW, KSEA, KBOS, KMIA) were written from cycle 2026-08-06; the other
+ *   eight from cycle 2026-11-26, against which the ten still match to the
+ *   foot.
+ *
+ *   That was not true until 2026-12-16. The seven fields imported on
+ *   2026-09-02 (KDCA, KEWR, KMEM, KSDF, KPDX, KSAN, KCLE) had been taken from
+ *   OurAirports while this header and the papers said NASR. Found when KLGA
+ *   was added and every US end was compared with the FAA file: across the
+ *   runway no end was more than 18 ft out, so attribution was unaffected, but
+ *   along it KCLE 06R sat 1,925 ft from the FAA end, KSDF 35L 1,055 ft and
+ *   KDCA 04 466 ft. OurAirports stores the displaced landing threshold where
+ *   NASR stores the runway end, which is also what the two unexplained
+ *   length disagreements at Cleveland and Louisville were.
  * - Non-US airports: OurAirports runways.csv (public domain,
  *   davidmegginson.github.io/ourairports-data), fetched 2026-08-21.
  *
@@ -118,37 +131,41 @@ export const RUNWAY_ENDS: Record<string, Record<string, RunwayEnds>> = {
     "12/30": { leLat: 25.79928505, leLon: -80.30228997, heLat: 25.78661733, heLon: -80.27752236 },
   },
   KDCA: {
-    "01/19": { leLat: 38.84239959716797, leLon: -77.03679656982422, heLat: 38.86119842529297, heLon: -77.0386962890625 },
-    "04/22": { leLat: 38.84230041503906, leLon: -77.04080200195312, heLat: 38.854400634765625, heLon: -77.0333023071289 },
-    "15/33": { leLat: 38.861698150634766, leLon: -77.0438003540039, heLat: 38.85029983520508, heLon: -77.03269958496094 },
+    "01/19": { leLat: 38.84156819, leLon: -77.03674844, heLat: 38.86119258, heLon: -77.03872369 },
+    "04/22": { leLat: 38.84112622, leLon: -77.04145475, heLat: 38.853511, heLon: -77.03388077 },
+    "15/33": { leLat: 38.86116144, leLon: -77.04329697, heLat: 38.84980405, heLon: -77.03220911 },
   },
   KEWR: {
-    "04L/22R": { leLat: 40.675392, leLon: -74.179456, heLat: 40.70257, heLon: -74.16217 },
-    "04R/22L": { leLat: 40.677588, leLon: -74.174253, heLat: 40.702299, heLon: -74.158539 },
-    "11/29": { leLat: 40.702815, leLon: -74.180748, heLat: 40.701203, heLon: -74.156502 },
+    "04L/22R": { leLat: 40.67538141, leLon: -74.17944877, heLat: 40.70255994, heLon: -74.16217175 },
+    "04R/22L": { leLat: 40.67758408, leLon: -74.17424513, heLat: 40.70228891, heLon: -74.15853766 },
+    "11/29": { leLat: 40.70280436, leLon: -74.18070741, heLat: 40.70119941, heLon: -74.1565435 },
   },
   KMEM: {
-    "09/27": { leLat: 35.05860137939453, leLon: -89.98570251464844, heLat: 35.05780029296875, heLon: -89.95590209960938 },
-    "18C/36C": { leLat: 35.05459976196289, leLon: -89.9761962890625, heLat: 35.02410125732422, heLon: -89.97550201416016 },
-    "18L/36R": { leLat: 35.04880142211914, leLon: -89.9729995727539, heLat: 35.02410125732422, heLon: -89.97239685058594 },
-    "18R/36L": { leLat: 35.04949951171875, leLon: -89.98739624023438, heLat: 35.02389907836914, heLon: -89.98690032958984 },
+    "09/27": { leLat: 35.05862388, leLon: -89.98573711, heLat: 35.05778133, heLon: -89.955856 },
+    "18C/36C": { leLat: 35.05459475, leLon: -89.976171, heLat: 35.02405008, heLon: -89.97552713 },
+    "18L/36R": { leLat: 35.04881672, leLon: -89.9729508, heLat: 35.02409377, heLon: -89.97243177 },
+    "18R/36L": { leLat: 35.0494858, leLon: -89.98744202, heLat: 35.02388477, heLon: -89.98689225 },
   },
   KSDF: {
-    "11/29": { leLat: 38.18019867, leLon: -85.74739838, heLat: 38.17309952, heLon: -85.72380066 },
-    "17L/35R": { leLat: 38.18730164, leLon: -85.73130035, heLat: 38.16460037, heLon: -85.72360229 },
-    "17R/35L": { leLat: 38.18700027, leLon: -85.74880219, heLat: 38.15819931, heLon: -85.73930359 },
+    "11/29": { leLat: 38.18022733, leLon: -85.74735052, heLat: 38.17305438, heLon: -85.72382305 },
+    "17L/35R": { leLat: 38.187299, leLon: -85.73134177, heLat: 38.164556, heLon: -85.72357483 },
+    "17R/35L": { leLat: 38.18698794, leLon: -85.74877958, heLat: 38.15540263, heLon: -85.738358 },
   },
   KPDX: {
-    "03/21": { leLat: 45.582405, leLon: -122.616856, heLat: 45.594064, heLon: -122.600255 },
-    "10L/28R": { leLat: 45.596537, leLon: -122.600062, heLat: 45.583428, heLon: -122.566444 },
-    "10R/28L": { leLat: 45.595155, leLon: -122.62151, heLat: 45.580515, heLon: -122.583901 },
+    "03/21": { leLat: 45.582425, leLon: -122.61681077, heLat: 45.59405694, heLon: -122.60023508 },
+    "10L/28R": { leLat: 45.596515, leLon: -122.60001613, heLat: 45.58343847, heLon: -122.56646211 },
+    "10R/28L": { leLat: 45.59514852, leLon: -122.62147283, heLat: 45.58051475, heLon: -122.58390175 },
   },
   KSAN: {
-    "09/27": { leLat: 32.737129, leLon: -117.204371, heLat: 32.730004, heLon: -117.17499 },
+    "09/27": { leLat: 32.73712241, leLon: -117.20435644, heLat: 32.7300015, heLon: -117.17497163 },
   },
   KCLE: {
-    "06L/24R": { leLat: 41.399887, leLon: -81.873479, heLat: 41.415762, heLon: -81.848396 },
-    "06R/24L": { leLat: 41.401156, leLon: -81.864447, heLat: 41.415312, heLon: -81.842067 },
+    "06L/24R": { leLat: 41.39987202, leLon: -81.8734895, heLat: 41.41576397, heLon: -81.84837541 },
+    "06R/24L": { leLat: 41.39774283, leLon: -81.86981997, heLat: 41.41531694, heLon: -81.84204725 },
+  },
+  KLGA: {
+    "04/22": { leLat: 40.76916258, leLon: -73.88411902, heLat: 40.78543666, heLon: -73.87067336 },
+    "13/31": { leLat: 40.78229586, leLon: -73.87851916, heLat: 40.77207144, heLon: -73.85711158 },
   },
   OMDB: {
     "12L/30R": { leLat: 25.26462745666504, leLon: 55.35042190551758, heLat: 25.247709274291992, heLon: 55.38093185424805 },

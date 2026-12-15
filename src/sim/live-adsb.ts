@@ -1,8 +1,12 @@
 import { type Airport, latLonToLocalNm } from "./airports";
 import { inferRunway } from "./runway-infer";
-import { airportEndGeometries } from "./runway-geometry";
+import {
+  airportEndGeometries,
+  alongTrackToThresholdNm,
+  crossTrackToEndNm,
+} from "./runway-geometry";
 import { wakeFromType } from "./wake-lookup";
-import type { Flight } from "./types";
+import type { Flight, SurfaceContact } from "./types";
 
 type AdsbRecord = {
   hex: string;
@@ -16,10 +20,13 @@ type AdsbRecord = {
   gs?: number;
   track?: number;
   mag_heading?: number;
+  true_heading?: number;
   squawk?: string;
   dst?: number;
   dir?: number;
   emergency?: string;
+  /** Seconds since this position was received. */
+  seen_pos?: number;
 };
 
 type AdsbResponse = { ac?: AdsbRecord[] };
@@ -89,7 +96,17 @@ const trueTrackOf = (rec: AdsbRecord): number | undefined => rec.track ?? rec.ma
 // positionless record is given a bearing computed from the Gulf of Guinea, and
 // then either trusts an attribution that never happens or removes a line the
 // compiler needs. Checked 2026-09-01 by following the call sites.
-const isArrival = (rec: AdsbRecord, distNm: number, arp: { lat: number; lon: number }): boolean => {
+/** Track within this of the bearing to (or from) the field admits a contact. */
+const ADMIT_GATE_DEG = 60;
+/** Runway attribution, and the class hold, apply inside this distance. */
+const ATTRIBUTION_RANGE_NM = 12;
+
+const isArrival = (
+  rec: AdsbRecord,
+  distNm: number,
+  arp: { lat: number; lon: number },
+  gateDeg = ADMIT_GATE_DEG,
+): boolean => {
   const alt = typeof rec.alt_baro === "number" ? rec.alt_baro : 0;
   const heading = trueTrackOf(rec);
   if (heading === undefined) return false;
@@ -99,11 +116,16 @@ const isArrival = (rec: AdsbRecord, distNm: number, arp: { lat: number; lon: num
     360 - Math.abs(heading - bearingToAirport),
   );
   const descending = alt > 0 && alt < 12000 && distNm < 30;
-  const headingToward = headingDelta < 60;
+  const headingToward = headingDelta < gateDeg;
   return descending && headingToward;
 };
 
-const isDeparture = (rec: AdsbRecord, distNm: number, arp: { lat: number; lon: number }): boolean => {
+const isDeparture = (
+  rec: AdsbRecord,
+  distNm: number,
+  arp: { lat: number; lon: number },
+  gateDeg = ADMIT_GATE_DEG,
+): boolean => {
   const alt = typeof rec.alt_baro === "number" ? rec.alt_baro : 0;
   const climbing = alt > 0 && alt < 10000;
   const close = distNm < 25;
@@ -114,11 +136,62 @@ const isDeparture = (rec: AdsbRecord, distNm: number, arp: { lat: number; lon: n
     Math.abs(heading - bearingFromAirport),
     360 - Math.abs(heading - bearingFromAirport),
   );
-  const headingAway = headingDelta < 60;
+  const headingAway = headingDelta < gateDeg;
   return climbing && close && headingAway;
 };
 
-const adsbToFlight = (rec: AdsbRecord, airport: Airport): Flight | null => {
+/**
+ * A contact already in the picture keeps its class through a turn near the
+ * field.
+ *
+ * `isArrival` and `isDeparture` each need the track within sixty degrees of
+ * the bearing to or from the field, so a contact whose track sits further off
+ * than that is neither, and `adsbToFlight` returned null for it. Stateless,
+ * that is a defensible way to leave out overflights. Applied every poll to an
+ * aircraft the picture already holds, it removes an arrival from every
+ * detector while it flies across the field's bearing, which is what an
+ * aircraft does on a base leg and through an overshoot of its final course.
+ *
+ * Found by replaying archived ADS-B of the 20 April 2026 event at Kennedy
+ * through this pipeline. The aircraft that flew through its 31L course toward
+ * the 31R traffic was dropped for fourteen seconds, from 18:32:39 to 18:32:52
+ * UTC, while the pair closed from 2.1 NM to 1.0 NM.
+ *
+ * The first repair, on 2026-12-15, held any known contact for as long as it
+ * stayed airborne inside its class's altitude and distance limits, and that
+ * was too wide. Measured the same day on twenty minutes of Kennedy traffic,
+ * it kept passing light aircraft that had once pointed at the field: the
+ * picture grew from a median of 21 aircraft to 27, proximity alerts from 38
+ * to 48, and a third pair reached critical. So the hold has two bounds now.
+ * It applies inside the radius where runway attribution starts, which is
+ * where arrivals manoeuvre onto final, and only while the track is within
+ * ninety degrees of the bearing, which is to say while the aircraft is still
+ * getting closer to the field (or, for a departure, further from it). On the
+ * same twenty minutes that is a median of 23 aircraft, 39 proximity alerts
+ * and the original two criticals, and the Kennedy aircraft is still held.
+ *
+ * Not covered: a circling approach, which flies away from the field for part
+ * of the manoeuvre and is dropped for that part.
+ */
+const HELD_GATE_DEG = 90;
+
+const heldClass = (
+  rec: AdsbRecord,
+  distNm: number,
+  arp: { lat: number; lon: number },
+  previous: Flight["type"] | undefined,
+): Flight["type"] | undefined => {
+  if (distNm >= ATTRIBUTION_RANGE_NM) return undefined;
+  if (previous === "arrival") return isArrival(rec, distNm, arp, HELD_GATE_DEG) ? "arrival" : undefined;
+  if (previous === "departure") return isDeparture(rec, distNm, arp, HELD_GATE_DEG) ? "departure" : undefined;
+  return undefined;
+};
+
+const adsbToFlight = (
+  rec: AdsbRecord,
+  airport: Airport,
+  previous?: Flight["type"],
+): Flight | null => {
   if (rec.lat === undefined || rec.lon === undefined) return null;
   if (typeof rec.alt_baro !== "number" && rec.alt_baro !== "ground") return null;
   // Distance from the field, declined rather than defaulted. This read
@@ -150,9 +223,14 @@ const adsbToFlight = (rec: AdsbRecord, airport: Airport): Flight | null => {
   if (distNm === undefined) return null;
   if (distNm > RANGE_NM) return null;
 
-  const arrival = isArrival(rec, distNm, airport.arp);
-  const departure = isDeparture(rec, distNm, airport.arp);
-  if (!arrival && !departure) return null;
+  const admitted = isArrival(rec, distNm, airport.arp)
+    ? "arrival"
+    : isDeparture(rec, distNm, airport.arp)
+      ? "departure"
+      : heldClass(rec, distNm, airport.arp, previous);
+  if (admitted === undefined) return null;
+  const arrival = admitted === "arrival";
+  const departure = admitted === "departure";
 
   const alt = typeof rec.alt_baro === "number" ? rec.alt_baro : 0;
   const gs = rec.gs ?? 0;
@@ -199,7 +277,7 @@ const adsbToFlight = (rec: AdsbRecord, airport: Airport): Flight | null => {
   // runway record. See docs/departure-attribution-identity.md.
   const attributable = arrival || phase === "departed";
   const assignedRunway =
-    attributable && distNm < 12
+    attributable && distNm < ATTRIBUTION_RANGE_NM
       ? inferRunway(heading, alt, airport.runways, airportEndGeometries(airport), pos, departure)
       : undefined;
 
@@ -223,11 +301,65 @@ const adsbToFlight = (rec: AdsbRecord, airport: Airport): Flight | null => {
   };
 };
 
+/** A runway is 150 ft wide at most of these fields; 100 ft each side allows for position error. */
+const SURFACE_HALF_WIDTH_NM = 100 / 6076.12;
+/** Track within this of a runway's course counts as moving along it. */
+const SURFACE_COURSE_GATE_DEG = 20;
+/**
+ * A position older than this is not placed on a runway. A taxiing aircraft
+ * leaves the rectangle in a few seconds, and an old position would hold it
+ * there. Costed on two archive days at three fields with this limit at 30 s
+ * and no speed limit on the aircraft ahead: 330 pairs, against 2 at 10 s and
+ * taxi speed.
+ */
+const SURFACE_MAX_AGE_S = 10;
+
+/** The runways this record's position lies on: none, one, or two at an intersection. */
+export const surfaceContactsOf = (rec: AdsbRecord, airport: Airport): SurfaceContact[] => {
+  if (rec.lat === undefined || rec.lon === undefined) return [];
+  if (typeof rec.alt_baro !== "number" && rec.alt_baro !== "ground") return [];
+  if ((rec.seen_pos ?? 0) > SURFACE_MAX_AGE_S) return [];
+  const pos = latLonToLocalNm(rec.lat, rec.lon, airport.arp);
+  // Heading stands in for track on the ground, and only here. One live
+  // response around Kennedy on 2026-12-16 held 57 aircraft on the ground:
+  // 4 carried a track and 54 a true heading, including all 12 moving at
+  // 10 kt or more. An aircraft rolling along a runway points where it goes.
+  const track = rec.track ?? rec.true_heading ?? rec.mag_heading;
+  const off = (courseDeg: number) =>
+    track === undefined ? 180 : Math.abs(((track - courseDeg + 540) % 360) - 180);
+  const ends = airportEndGeometries(airport);
+  const out: SurfaceContact[] = [];
+  for (const first of ends) {
+    if (first.endLabel !== first.runwayId.split("/")[0]) continue;
+    const second = ends.find((e) => e.runwayId === first.runwayId && e !== first);
+    if (!second || crossTrackToEndNm(pos, first) > SURFACE_HALF_WIDTH_NM) continue;
+    const alongNm = -alongTrackToThresholdNm(pos, first);
+    if (alongNm < 0 || alongNm > -alongTrackToThresholdNm(second.threshold, first)) continue;
+    out.push({
+      id: rec.hex,
+      callsign: (rec.flight ?? rec.r ?? rec.hex).trim(),
+      runwayId: first.runwayId,
+      alongNm,
+      speedKts: rec.gs ?? 0,
+      direction:
+        off(first.trueCourseDeg) < SURFACE_COURSE_GATE_DEG
+          ? 1
+          : off(second.trueCourseDeg) < SURFACE_COURSE_GATE_DEG
+            ? -1
+            : 0,
+      altitudeFt: rec.alt_baro === "ground" ? undefined : rec.alt_baro,
+    });
+  }
+  return out;
+};
+
 export type LiveTrafficResult = {
   /** Contacts classified as arrivals or departures for this airport. */
   flights: Flight[];
   /** Raw ADS-B contacts inside RANGE_NM, before arrival/departure classification. */
   contacts: number;
+  /** Every contact on a runway, classified or not. */
+  surface: SurfaceContact[];
   /**
    * Seconds since the edge proxy fetched this picture from the upstream feed,
    * from its `x-proxy-age` header, or undefined when that header is absent
@@ -250,6 +382,12 @@ export type LiveTrafficResult = {
  */
 export const fetchLiveTrafficDetailed = async (
   airport: Airport,
+  /**
+   * The flights of the previous picture. A contact among them keeps its class
+   * through a turn; see `heldClass`. Omitted, every contact is classified from
+   * this response alone, which is what a first poll does.
+   */
+  previous: readonly Flight[] = [],
 ): Promise<LiveTrafficResult> => {
   const url = `/api/adsb/v2/lat/${airport.arp.lat}/lon/${airport.arp.lon}/dist/${RANGE_NM}`;
   const res = await fetch(url);
@@ -259,8 +397,9 @@ export const fetchLiveTrafficDetailed = async (
   const data: AdsbResponse = await res.json();
   const records = data.ac ?? [];
   const flights: Flight[] = [];
+  const previousClass = new Map(previous.map((f) => [f.id, f.type]));
   for (const rec of records) {
-    const f = adsbToFlight(rec, airport);
+    const f = adsbToFlight(rec, airport, previousClass.get(rec.hex));
     if (f) flights.push(f);
   }
   // The proxy has always set these two headers and nothing has ever read them.
@@ -282,6 +421,7 @@ export const fetchLiveTrafficDetailed = async (
   return {
     flights,
     contacts: records.length,
+    surface: records.flatMap((rec) => surfaceContactsOf(rec, airport)),
     ageSeconds,
     stale: res.headers.get("x-proxy-stale") === "true",
   };

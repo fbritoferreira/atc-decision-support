@@ -1,6 +1,6 @@
 # ATC Decision-Support Prototype
 
-A research prototype exploring whether air traffic control conflict alerting can be built from a population of small, independent, deterministic detectors rather than a single monolithic rule function. It ships a browser application that runs twenty-eight scenarios: nine reconstruct publicly documented aviation incidents, eight as detection shape checks and one, American 11 in 2001, as a documented blind spot the population is asserted NOT to see. An eleven-scenario negative-control corpus covers events that resolved safely. A live mode ingests ADS-B and METAR for twenty-four airports, seventeen US and seven international.
+A research prototype exploring whether air traffic control conflict alerting can be built from a population of small, independent, deterministic detectors rather than a single monolithic rule function. It ships a browser application that runs twenty-eight scenarios: nine reconstruct publicly documented aviation incidents, eight as detection shape checks and one, American 11 in 2001, as a documented blind spot the population is asserted NOT to see. An eleven-scenario negative-control corpus covers events that resolved safely. A live mode ingests ADS-B and METAR for twenty-five airports, eighteen US and seven international.
 
 This is not certified software and is not usable for operational air traffic control. Read the limitations below before drawing conclusions from anything it prints.
 
@@ -38,7 +38,7 @@ Requires Node 20 or newer and pnpm. The analysis scripts under `scripts/` are a 
 ```bash
 pnpm install
 pnpm dev          # http://localhost:3000
-pnpm test         # 327 tests
+pnpm test         # 332 tests
 pnpm typecheck
 pnpm build
 ```
@@ -162,6 +162,14 @@ pnpm typecheck:functions
 # With --run-suite it also runs the tests on the old values and lists the ones
 # that fail, then restores the registry.
 ./node_modules/.bin/tsx scripts/heading-mutation.mjs --run-suite
+
+# Replays a CSV of archived ADS-B positions through the live pipeline, as if
+# they were arriving from the feed: fetch is stubbed to serve the recorded
+# positions, and fetchLiveTrafficDetailed and liveReducer run unmodified.
+# Writes every alert raised and the alerts active at each step. --airport must
+# be one the registry holds.
+node --import=tsx/esm scripts/replay-archive.mjs --airport=KJFK --csv=positions.csv \
+  --from=1776709200 --to=1776710400 --step=5 --out=alerts.json
 ```
 
 `fp-analysis.mjs` imports the production detector modules and calls `runPredictiveRules`, the same entry point the browser uses. Its only deviation from the browser path is HTTP transport: `fetch` is shimmed to apply the rewrites that `vite.config.ts` declares, since the app fetches through relative proxy paths that do not resolve under Node. A local reimplementation of any detector would produce numbers describing the reimplementation rather than this system. That is why the import path is load-bearing and should not be replaced with a copy.  <!-- claim-verified: a subset that does something, not a count of the population -->
@@ -215,7 +223,7 @@ src/sim/predict.ts           projections and de-duplication
 src/sim/scenarios.ts         28 scenarios: 9 incidents, 11 negative controls, 8 operational demonstrations
 src/sim/live-adsb.ts         ADS-B ingest and arrival/departure classification
 src/sim/live-weather.ts      METAR ingest
-src/sim/sim.test.ts          327 tests: one per claim in the write-up,
+src/sim/sim.test.ts          332 tests: one per claim in the write-up,
 #                             plus invariants the corpus must satisfy to be
 #                             a corpus of its kind, which no claim asserts
 src/sim/lifecycle.ts         cross-tick alert tracking and flicker suppression

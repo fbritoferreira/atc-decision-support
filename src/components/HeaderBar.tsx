@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { formatClock } from "#/sim/engine";
+import { GROUND_CONTROL_CATEGORIES } from "#/sim/rules";
 import type { ScenarioId } from "#/sim/scenarios";
 import type { SimState } from "#/sim/types";
 import { ScenarioPicker } from "./ScenarioPicker";
@@ -18,7 +19,9 @@ type Props = {
 // a vanished chip and a zero look identical at a glance, and only one of
 // them is news.
 export function SeverityLedger({ state }: { state: SimState }) {
-  const count = (sev: string) => state.alerts.filter((a) => a.severity === sev).length;
+  // Tower alerts only: ground control items are listed apart in the sidebar.
+  const count = (sev: string) =>
+    state.alerts.filter((a) => a.severity === sev && !GROUND_CONTROL_CATEGORIES.has(a.category)).length;
   const tiers = [
     { tag: "CRIT", n: count("critical"), color: "var(--color-critical)", inverse: true },
     { tag: "WARN", n: count("warning"), color: "var(--color-warning)", inverse: false },

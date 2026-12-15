@@ -7,6 +7,9 @@
  * uncertainty of about 0.35 degrees, which is an order of magnitude below the
  * errors this file exists to correct.
  *
+ * KLGA was added on 2026-12-16 from the same calculator, WMM-2025, for the
+ * same epoch, so every row shares one date.
+ *
  * Why this file exists. `runway-ends-data.ts` carries surveyed threshold
  * coordinates, so the TRUE course of every strip is computable. The registry's
  * `headingDeg` is MAGNETIC, and magnetic is true minus declination. Until
@@ -64,6 +67,7 @@ export const MAGNETIC_DECLINATION_DEG: Record<string, number> = {
   KPDX: 14.5,
   KSAN: 10.88,
   KCLE: -8.2,
+  KLGA: -12.54,
   OMDB: 2.24,
   EGLL: 1.08,
   LPPR: -0.84,

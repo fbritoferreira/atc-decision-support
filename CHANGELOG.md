@@ -8,7 +8,7 @@ Notable changes to this project. Versions follow the tags in this repository.
   run on every push and pull request.
 - `CONTRIBUTING.md` and this changelog.
 - Airport registry grows from seventeen airports (ten in the United States) to
-  twenty-four (seventeen in the United States).
+  twenty-five (eighteen in the United States). LaGuardia is the twenty-fifth.
 - Runway magnetic headings are derived from surveyed threshold coordinates and
   magnetic declination by `scripts/gen-runway-headings.mjs`.
 - Scenario corrections, including the January 2025 Potomac reconstruction; the
@@ -23,7 +23,20 @@ Notable changes to this project. Versions follow the tags in this repository.
   `scripts/landed-leader-split.py` measures the effect on recorded pairs.
 - Every airport carries its field elevation.
 - The pair-dump header named two columns its rows never carried; corrected.
-- The suite holds 327 tests.
+- A runway-conflict alert for an aircraft on the runway ahead of a takeoff
+  roll. Ground aircraft within 100 ft of a runway centreline are now read from
+  the feed as surface contacts; before this they were dropped at ingest. The
+  direction of the roll is read from the track, or from the true heading when
+  a ground record carries no track.
+- `scripts/replay-archive.mjs` replays a CSV of archived ADS-B positions
+  through the live pipeline.
+- Gate conflicts are listed under a ground-control heading in the alert list.
+- `scripts/fp-analysis.mjs` passes the previous snapshot's flights to the
+  ingest, as the operator display does.
+- Scenario notes: the Potomac final report is dated 27 January 2026; the
+  Kennedy note no longer states an outcome the FAA has not published.
+- Five unused dependencies removed.
+- The suite holds 332 tests.
 - `scripts/verify-paper-claims.mjs` and `scripts/verify-like-ci.sh` are no
   longer distributed here. Both check documents kept outside this repository.
 - README: the paper has not been peer reviewed and is not under review.

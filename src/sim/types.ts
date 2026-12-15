@@ -133,6 +133,27 @@ export type Alert = {
   suppressedBy?: string;
 };
 
+/**
+ * An aircraft inside the rectangle of a runway: within 100 ft of the
+ * centreline and between the two ends. Live mode only. These are not flights:
+ * ingest admits a contact as an arrival or a departure only once it is
+ * airborne, so an aircraft that has landed and is taxiing, or one standing
+ * lined up, is in no detector's population but the runway-occupancy rule's.
+ */
+export type SurfaceContact = {
+  id: string;
+  callsign: string;
+  /** Registry strip id, "13/31". */
+  runwayId: string;
+  /** Distance along the strip from its first-named end, NM. */
+  alongNm: number;
+  speedKts: number;
+  /** 1 moving toward the second-named end, -1 toward the first, 0 neither. */
+  direction: 1 | -1 | 0;
+  /** Pressure altitude in feet, or undefined when the aircraft reports itself on the ground. */
+  altitudeFt: number | undefined;
+};
+
 export type TrailPoint = { x: number; y: number; alt: number };
 
 /** Re-exported shape from lifecycle.ts, declared here to avoid a cycle. */
@@ -161,6 +182,8 @@ export type SimState = {
   speed: 0 | 1 | 2 | 4 | 8;
   trails: Record<string, TrailPoint[]>;
   live?: boolean;
+  /** Aircraft on a runway in the latest picture. Live mode only. */
+  surface?: SurfaceContact[];
   /** Field elevation of the airport this state describes, feet. Live mode only. */
   fieldElevationFt?: number;
   /**

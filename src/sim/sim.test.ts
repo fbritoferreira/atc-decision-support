@@ -29,8 +29,12 @@ import {
   type TrackedAlert,
 } from "./lifecycle";
 import { projectState, runPredictiveRules, demoteForHorizon } from "./predict";
-import { AIRPORTS } from "./airports";
-import { fetchLiveTrafficDetailed, phaseFromAlt } from "./live-adsb";
+import { AIRPORTS, distanceNm, latLonToLocalNm } from "./airports";
+import {
+  fetchLiveTrafficDetailed,
+  phaseFromAlt,
+  surfaceContactsOf,
+} from "./live-adsb";
 import { heightAboveFieldFt, LANDED_HEIGHT_FT } from "./height-above-field";
 import { fetchAirportWeather } from "./live-weather";
 import { smoothEtas, ETA_SMOOTHING_ALPHA } from "./smoothing";
@@ -65,7 +69,7 @@ import type { Alert, SimState } from "./types";
 // suite's own reported total in CI" and no such assertion existed anywhere:
 // forgetting to bump it after adding a test would have had the claim checker
 // confirm the papers against a stale number and report no problem.
-const TOTAL_TESTS = 327;
+const TOTAL_TESTS = 332;
 
 const byId = (id: string): SimState => {
   const s = SCENARIOS.find((x) => x.id === id);
@@ -1278,14 +1282,18 @@ describe("which tiers the corpus reaches, pinned as a set", () => {
     }
   });
 
-  it("downgrades a parallel pair on runway identity alone, deviation or not", () => {
+  // Closed 2026-12-15, by a different quantity from the one proposed above.
+  // A pair closer together than 0.7 of its runways' centreline spacing is not
+  // on those centrelines, so it keeps its warning. Measured before it shipped:
+  // 2,896 demoted pair rows in twelve live windows, smallest ratio 0.74.
+  it("keeps the downgrade for a pair at its runways' spacing and withholds it inside that", () => {
     const jfk = byId("incident-jfk-2026");
     const control = byId("negative-control-parallel-approach");
     const severities = (state: SimState) =>
       runAllRules(state)
         .filter((a) => a.category === "proximity-conflict")
         .map((a) => a.severity);
-    expect(severities(jfk)).toEqual(["advisory"]);
+    expect(severities(jfk)).toEqual(["warning"]);
     expect(severities(control)).toEqual(["advisory"]);
 
     // The control for this test: the two states must actually differ in the way
@@ -1387,7 +1395,7 @@ describe("which tiers the corpus reaches, pinned as a set", () => {
     "incident-linate-2001": "critical",
     "incident-dca-2025": "warning",
     "incident-lga-2025": "critical",
-    "incident-jfk-2026": "advisory",
+    "incident-jfk-2026": "warning",
     "incident-comair5191-2006": "critical",
     "incident-aa11-2001": "none",
   };
@@ -2816,7 +2824,7 @@ describe("incident corpus severity (paper Section 6.3 table)", () => {
     // geometry or to DMOD cannot flip the flagship case quietly.
     ["incident-dca-2025", "warning", null],
     ["incident-lga-2025", "critical", "runway-conflict"],
-    ["incident-jfk-2026", "advisory", "proximity-conflict"],
+    ["incident-jfk-2026", "warning", "proximity-conflict"],
     ["incident-comair5191-2006", "critical", "runway-identity"],
     ["incident-aa11-2001", null, null],
   ];
@@ -3052,23 +3060,15 @@ describe("stated runway length agrees with the surveyed thresholds", () => {
     "KORD 09R/27L",
     "OMDB 12L/30R",
     "OMDB 12R/30L",
-    // Added with the seven fields imported on 2026-09-02. Both carry a stated
-    // length longer than their own thresholds, which is the displaced-threshold
-    // pattern, and one of them is only partly explained by it.
-    //
-    // KSDF 17R/35L states 11,887 ft against 10,848 between thresholds, and
-    // OurAirports records an 850 ft displacement on the 17R end, which accounts
-    // for most of the 1,039 ft gap.
-    //
-    // KCLE 06R/24L states 9,953 ft against 8,006, a 19.6 per cent gap, and
-    // OurAirports records no displacement for it at all. So either the stated
-    // length or one of the two thresholds is wrong and this record does not say
-    // which. It is listed rather than resolved because no source for a published
-    // Cleveland runway length is held here, and it changes nothing measured:
-    // lengthFt reaches the runway-identity alert's message and the radar
-    // drawing, and no detector.
-    "KSDF 17R/35L",
-    "KCLE 06R/24L",
+    // KSDF 17R/35L and KCLE 06R/24L were listed here from 2026-09-02 to
+    // 2026-12-16, the second as a 19.6 per cent gap nothing explained. The
+    // cause was the source. The seven fields imported that day took their ends
+    // from OurAirports, which stores the displaced landing threshold, while
+    // the ten original fields carry the FAA's runway ends. NASR records a
+    // 1,923 ft displacement at Cleveland's 06R and 1,040 ft at Louisville's
+    // 35L, and the stored points sat 1,925 ft and 1,055 ft along the runway
+    // from the FAA ends. With all eighteen US fields on NASR both strips agree
+    // with their stated lengths and need no exemption.
   ]);
   const TOLERANCE_PCT = 5;
 
@@ -3925,7 +3925,7 @@ describe("airport reference points", () => {
     expect(outside).toEqual([]);
     // Known-positive: without this the test passes if no airport has geometry,
     // which is the shape a deleted test in this suite already had.
-    expect(checked).toBe(24);
+    expect(checked).toBe(25);
   });
 });
 
@@ -4336,7 +4336,7 @@ describe("runway designator against surveyed course", () => {
         }
       }
     }
-    expect(strips).toBe(81);
+    expect(strips).toBe(83);
     expect(worstAt).toBe("KLAX 06L/24R");
     expect(worst).toBeLessThan(30);
     expect(worst).toBeCloseTo(23.0, 1);
@@ -5478,5 +5478,223 @@ describe("the scenario corpus is well formed", () => {
     }
     expect(offenders).toEqual([]);
     expect(squawks).toBeGreaterThan(20);
+  });
+});
+
+// Two faults found by replaying archived ADS-B of the 20 April 2026 event at
+// Kennedy through the live pipeline (scripts/replay-archive.mjs). The records
+// below are the archive's own, for the Republic and Jazz Embraer 175s, at three
+// moments of that minute. Nothing in them is reconstructed.
+describe("the Kennedy event of 20 April 2026, from its archived positions", () => {
+  const arp = AIRPORTS.KJFK.arp;
+  const record = (
+    hex: string, flight: string, lat: number, lon: number,
+    alt_baro: number, gs: number, track: number,
+  ) => ({ hex, flight, t: "E170", lat, lon, alt_baro, gs, track, dst: distanceNm({ lat, lon }, arp) });
+  const AT = {
+    // 18:32:33 UTC. The Republic aircraft is northbound toward the 31L course.
+    t3233: [
+      record("a08714", "RPA4464", 40.552048, -73.644409, 2125, 233.1, 9.4),
+      record("c00b8a", "JZA554", 40.573563, -73.605225, 1775, 152.5, 300.8),
+    ],
+    // 18:32:44. Same track, eleven seconds on: now 62.8 degrees off the
+    // bearing to the field, past the sixty that admits a new arrival.
+    t3244: [
+      record("a08714", "RPA4464", 40.562897, -73.64209, 1800, 233.1, 9.4),
+      record("c00b8a", "JZA554", 40.580889, -73.621133, 1775, 154.2, 300.4),
+    ],
+    // 18:33:01. Turning back, attributed to 31L again, 0.56 NM from the Jazz
+    // aircraft on 31R. The two centrelines are 1.10 NM apart.
+    t3301: [
+      record("a08714", "RPA4464", 40.580521, -73.644104, 1500, 219.9, 330.3),
+      record("c00b8a", "JZA554", 40.588058, -73.636801, 1775, 153.0, 301.1),
+    ],
+  };
+  const poll = async (ac: unknown[], previous: readonly Flight[] = []) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ ac }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })) as typeof globalThis.fetch;
+    try {
+      return (await fetchLiveTrafficDetailed(AIRPORTS.KJFK, previous)).flights;
+    } finally {
+      globalThis.fetch = original;
+    }
+  };
+  const ids = (flights: readonly Flight[]) => flights.map((f) => f.id).sort();
+
+  it("keeps an arrival it already holds while that arrival flies across the field's bearing", async () => {
+    const before = await poll(AT.t3233);
+    expect(ids(before)).toEqual(["a08714", "c00b8a"]);
+    // The control: classified from this response alone, the aircraft is no
+    // longer an arrival, which is the fourteen seconds it was missing for.
+    expect(ids(await poll(AT.t3244))).toEqual(["c00b8a"]);
+    const held = await poll(AT.t3244, before);
+    expect(ids(held)).toEqual(["a08714", "c00b8a"]);
+    expect(held.find((f) => f.id === "a08714")?.type).toBe("arrival");
+  });
+
+  it("does not hold a contact that has landed, climbed out, turned away or is far from the field", async () => {
+    const before = await poll(AT.t3233);
+    const without = async (change: Record<string, unknown>) =>
+      ids(await poll(AT.t3244.map((r) => (r.hex === "a08714" ? { ...r, ...change } : r)), before));
+    expect(await without({ alt_baro: "ground" })).toEqual(["c00b8a"]);
+    expect(await without({ alt_baro: 12000 })).toEqual(["c00b8a"]);
+    // The bearing to the field from here is 306.6 degrees, so a track of 200
+    // is 106.6 off it: the aircraft is flying away and is not held.
+    expect(await without({ track: 200 })).toEqual(["c00b8a"]);
+    // Same aircraft, same track, reported 12 NM out: outside the radius where
+    // arrivals manoeuvre onto final, which is where the first version of the
+    // hold kept passing light aircraft in the picture.
+    expect(await without({ dst: 12 })).toEqual(["c00b8a"]);
+  });
+
+  it("does not call the pair a parallel approach at half its runways' spacing", async () => {
+    const flights = await poll(AT.t3301);
+    const [a, b] = ["a08714", "c00b8a"].map((id) => flights.find((f) => f.id === id));
+    // The precondition that made the old rule demote: distinct parallels.
+    expect([a?.assignedRunway, b?.assignedRunway]).toEqual(["31L", "31R"]);
+    const state = liveReducer(
+      { ...byId("incident-jfk-2026"), sectorId: "KJFK TWR", flights: [], alerts: [] },
+      { type: "flights", icao: "KJFK", flights, clockMin: 18 * 60 + 33, ageSeconds: 0, stale: false },
+    );
+    const pair = runAllRules(state).filter((x) => x.category === "proximity-conflict");
+    expect(pair.map((x) => x.severity)).toEqual(["warning"]);
+    expect(pair[0].title).toContain("converging");
+  });
+});
+
+// Reagan National on 30 January 2025 (UTC), flight 5342's own archived
+// records. It approached runway 01, turned right off that course at about
+// 01:45:27 and circled to land on 33.
+describe("a circling approach at Reagan National, from its archived positions", () => {
+  const runwayAt = async (
+    lat: number,
+    lon: number,
+    alt_baro: number,
+    gs: number,
+    track: number,
+  ) => {
+    const arp = AIRPORTS.KDCA.arp;
+    const ac = [
+      {
+        hex: "a97753",
+        flight: "JIA5342",
+        t: "CRJ7",
+        lat,
+        lon,
+        alt_baro,
+        gs,
+        track,
+        dst: distanceNm({ lat, lon }, arp),
+      },
+    ];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ ac }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })) as typeof globalThis.fetch;
+    try {
+      return (await fetchLiveTrafficDetailed(AIRPORTS.KDCA)).flights[0]
+        ?.assignedRunway;
+    } finally {
+      globalThis.fetch = original;
+    }
+  };
+
+  it("drops runway 01 once the track points away from its centreline, and takes 33 on that final", async () => {
+    // 01:44:50, established on the runway 01 course.
+    expect(await runwayAt(38.738026, -77.026428, 2175, 128.3, 356.0)).toBe(
+      "01",
+    );
+    // 01:46:29, a minute after the turn. Still inside the 0.6 NM strip and
+    // the thirty-degree course gate, which is why it kept runway 01 until
+    // 01:46:54 before this check existed.
+    const end = airportEndGeometries(AIRPORTS.KDCA).find(
+      (e) => e.endLabel === "01",
+    );
+    if (!end) throw new Error("KDCA has no surveyed end 01");
+    const cross = crossTrackToEndNm(
+      latLonToLocalNm(38.792492, -77.024109, AIRPORTS.KDCA.arp),
+      end,
+    );
+    expect(cross).toBeGreaterThan(0.2);
+    expect(cross).toBeLessThan(0.6);
+    expect(
+      await runwayAt(38.792492, -77.024109, 1050, 128.9, 12.1),
+    ).toBeUndefined();
+    // 01:47:48, on final for runway 33.
+    expect(await runwayAt(38.837402, -77.020967, 400, 124.0, 335.7)).toBe("33");
+  });
+});
+
+// LaGuardia on 6 May 2025 (UTC), the two aircraft's own archived records.
+// Republic 4736 began its takeoff on runway 13 while United 2657, which had
+// landed four minutes earlier, was taxiing along the same runway ahead of it.
+describe("a runway occupied ahead of a takeoff roll at LaGuardia, from archived positions", () => {
+  // 04:35:31. Already sending airborne messages at 99 kt, at a pressure altitude below sea level.
+  const republic = {
+    hex: "a03f84",
+    flight: "RPA4736",
+    lat: 40.778829,
+    lon: -73.871196,
+    alt_baro: -175,
+    gs: 98.8,
+    track: 121.8,
+  };
+  // 04:35:27, 30 ft right of the centreline.
+  const united = {
+    hex: "a43e5b",
+    flight: "UAL2657",
+    lat: 40.776781,
+    lon: -73.867077,
+    alt_baro: "ground" as const,
+    gs: 13.8,
+    track: 129.4,
+  };
+  const occupied = (...records: Parameters<typeof surfaceContactsOf>[0][]) =>
+    runAllRules({
+      ...byId("incident-lga-2025"),
+      sectorId: "KLGA TWR",
+      flights: [],
+      alerts: [],
+      fieldElevationFt: AIRPORTS.KLGA.elevationFt,
+      surface: records.flatMap((r) => surfaceContactsOf(r, AIRPORTS.KLGA)),
+    }).filter((a) => a.id.startsWith("rwy-occupied"));
+
+  it("raises one critical naming both aircraft, and none once any one of its conditions fails", () => {
+    const [alert, ...rest] = occupied(republic, united);
+    expect(rest).toEqual([]);
+    expect(alert).toMatchObject({
+      severity: "critical",
+      category: "runway-conflict",
+      runwayId: "13/31",
+      flightIds: ["a03f84", "a43e5b"],
+    });
+
+    // 04:35:42: United 190 ft right of the centreline, off the runway.
+    expect(
+      occupied(republic, { ...united, lat: 40.775894, lon: -73.866287 }),
+    ).toEqual([]);
+    // The slow aircraft behind the rolling one: the two positions exchanged.
+    expect(
+      occupied(
+        { ...republic, lat: united.lat, lon: united.lon },
+        { ...united, lat: republic.lat, lon: republic.lon },
+      ),
+    ).toEqual([]);
+    // A position eleven seconds old is not placed on the runway.
+    expect(occupied(republic, { ...united, seen_pos: 11 })).toEqual([]);
+    // Republic's record at 04:35:20 carried no track, so its direction along the runway is unknown.
+    expect(occupied({ ...republic, track: undefined }, united)).toEqual([]);
+    // A live record on the ground usually carries a true heading and no track.
+    expect(
+      occupied({ ...republic, track: undefined, true_heading: 121.8 }, united),
+    ).toHaveLength(1);
+    // An aircraft overflying the runway at 2,000 ft is not on it.
+    expect(occupied({ ...republic, alt_baro: 2000 }, united)).toEqual([]);
   });
 });

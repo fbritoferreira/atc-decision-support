@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import { AIRPORTS, type Airport } from "./airports";
 import { fetchLiveTrafficDetailed } from "./live-adsb";
 import { runwaysWithTrueCourse } from "./runway-geometry";
@@ -7,13 +7,14 @@ import { fetchAirportWeather } from "./live-weather";
 import { smoothEtas } from "./smoothing";
 import { runPredictiveRules } from "./predict";
 import { updateTrails } from "./trails";
-import type { Flight, SimState, Weather } from "./types";
+import type { Flight, SimState, SurfaceContact, Weather } from "./types";
 
 type Action =
   | {
       type: "flights";
       icao: string;
       flights: Flight[];
+      surface?: SurfaceContact[];
       clockMin: number;
       ageSeconds: number | undefined;
       stale: boolean;
@@ -119,6 +120,7 @@ export const liveReducer = (state: SimState, action: Action): SimState => {
         // true" every time it was asked.
         tick: base.tick + 1,
         flights,
+        surface: action.surface ?? [],
         clockMin: action.clockMin,
         trails,
         // Dated from when the PROXY fetched the picture, not from when this
@@ -158,12 +160,21 @@ const WX_POLL_MS = 5 * 60_000;
 
 export const useLiveSim = (airport: Airport) => {
   const [state, dispatch] = useReducer(liveReducer, airport, initialState);
+  // The poll runs in an effect that must not restart on every picture, so it
+  // reads the latest flights through a ref. They go to the fetch so a contact
+  // already held keeps its class through a turn.
+  // Flights held for a different airport are not passed: after a switch the
+  // state still holds the previous field's traffic until the first response.
+  const flightsRef = useRef<SimState["flights"]>([]);
+  useEffect(() => {
+    flightsRef.current = state.sectorId.startsWith(airport.icao) ? state.flights : [];
+  }, [state.flights, state.sectorId, airport.icao]);
 
   useEffect(() => {
     let cancelled = false;
     const poll = async () => {
       try {
-        const result = await fetchLiveTrafficDetailed(airport);
+        const result = await fetchLiveTrafficDetailed(airport, flightsRef.current);
         if (cancelled) return;
         const now = new Date();
         const clockMin = now.getUTCHours() * 60 + now.getUTCMinutes();
@@ -171,6 +182,7 @@ export const useLiveSim = (airport: Airport) => {
           type: "flights",
           icao: airport.icao,
           flights: result.flights,
+          surface: result.surface,
           clockMin,
           ageSeconds: result.ageSeconds,
           stale: result.stale,

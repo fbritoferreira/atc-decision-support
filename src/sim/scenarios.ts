@@ -1667,7 +1667,7 @@ export const SCENARIOS: Scenario[] = [
       location: "Reagan National (KDCA)",
       report: "NTSB/AIR-26/02, docket DCA25MA108",
       summary:
-        "67 fatalities. The NTSB final report, AIR-26/02, adopted 28 January 2026, gives the probable cause as the FAA's placement of a helicopter route close to an approach path, its failure to review that route and its data, and the helicopter crew's ineffective visual separation. The 15,214 close-proximity events "
+        "67 fatalities. The NTSB final report, AIR-26/02, dated 27 January 2026, gives the probable cause as the FAA's placement of a helicopter route close to an approach path, its failure to review that route and its data, and the helicopter crew's ineffective visual separation. The 15,214 close-proximity events "
         + "between helicopters and commercial traffic, October 2021 to December 2024, under 1 NM laterally and 400 ft vertically, are from the urgent recommendation report of 11 March 2025, not the final report.",
       aiWouldFlag:
         "PROXIMITY CONFLICT — CRJ-700 on 1 NM final at ~350 ft, H-60 crossing approach corridor at ~200 ft. Closure rate + altitude overlap below TCAS RA threshold. Would have raised critical pair-conflict alert with explicit helicopter-corridor cause.",
@@ -1685,7 +1685,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "No fatalities, 6 May 2025. United had missed its assigned exit and was re-routed while still on the active runway when the tower cleared the Republic flight to depart it. Tower audio records the controller saying they had thought United was clear. Both the FAA and the NTSB opened investigations; no probable cause has been published, so none is stated here.",
       aiWouldFlag:
-        "RUNWAY CONFLICT — multiple aircraft on the same runway with takeoff intent. Would have raised critical alert at the moment clearance was issued to RPA4736.",
+        "RUNWAY CONFLICT — multiple aircraft on the same runway with takeoff intent. Would have raised critical alert at the moment clearance was issued to RPA4736. Replayed from the archived broadcasts of the real event, the live pipeline raised a critical for five seconds from 04:35:32 UTC, with RPA4736 at 99 kt.",
     },
   },
   {
@@ -1696,11 +1696,11 @@ export const SCENARIOS: Scenario[] = [
     incident: {
       year: 2026,
       location: "New York Kennedy (KJFK)",
-      report: "FAA investigation opened April 2026; preliminary report expected mid-May",
+      report: "FAA investigation opened April 2026; no probable cause published",
       summary:
-        "No injuries, 20 April 2026. The American Eagle flight, operated by Republic, deviated from its approach course to 31L toward the Jazz Aviation flight on the parallel approach to 31R. The 350 ft reported is vertical; horizontal separation was about half a nautical mile. Both aircraft went around and landed. The FAA opened an investigation; no probable cause has been published. Earlier revisions of this file encoded the event as two departures with the 350 ft as horizontal, which is what finding 310 corrects. Triggered FAA review of NYC TRACON departure sequencing.",
+        "No injuries, 20 April 2026. The American Eagle flight, operated by Republic, deviated from its approach course to 31L toward the Jazz Aviation flight on the parallel approach to 31R. The 350 ft reported is vertical; horizontal separation was about half a nautical mile. Both aircraft went around and landed. The FAA opened an investigation; no probable cause has been published. Earlier revisions of this file encoded the event as two departures with the 350 ft as horizontal, which is what finding 310 corrects.",
       aiWouldFlag:
-        "PROXIMITY CONFLICT — two arrivals on parallel approaches inside the horizontal gate with 350 ft vertical separation. Raises an advisory rather than a critical, because 350 ft clears the 200 ft critical gate and the pair is on parallel approaches, which the doctrine downgrades on purpose. Earlier revisions reported a critical here, on geometry that did not match the event within 2 NM. Predictive engine would have flagged the conflict before the second clearance was issued.",
+        "PROXIMITY CONFLICT at warning. Two arrivals on parallel approaches, about half a mile apart with 350 ft between them. 350 ft clears the 200 ft critical gate. A pair each on its own parallel centreline is shown as an advisory, but 31L and 31R are 1.10 NM apart and this pair is closer than 0.7 of that, so it is not on those centrelines and keeps its warning. Replayed from the archived broadcasts of the real event, the live pipeline reached critical for 18 seconds.",
     },
   },
   {
