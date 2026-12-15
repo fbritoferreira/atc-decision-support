@@ -36,6 +36,9 @@ Notable changes to this project. Versions follow the tags in this repository.
 - Scenario notes: the Potomac final report is dated 27 January 2026; the
   Kennedy note no longer states an outcome the FAA has not published.
 - Five unused dependencies removed.
+- A page that fails to prerender now fails the build, and the prerender
+  preview server binds to 127.0.0.1. With `failOnError` off, a build on which
+  every page failed produced no HTML and exited 0.
 - The suite holds 332 tests.
 - `scripts/verify-paper-claims.mjs` and `scripts/verify-like-ci.sh` are no
   longer distributed here. Both check documents kept outside this repository.

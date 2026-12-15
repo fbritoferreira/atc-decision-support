@@ -17,7 +17,10 @@ const config = defineConfig({
       // Without this every URL served the same shell: one title, no
       // description, no canonical, identical HTML for five distinct pages.
       // Prerendering gives each route real HTML with its own head.
-      prerender: { enabled: true, crawlLinks: true, failOnError: false },
+      // A page that fails to prerender fails the build. With failOnError off,
+      // a runner on which every fetch failed built 0 pages, exited 0, and
+      // every deploy from 2026-12-15 on shipped a site with no HTML.
+      prerender: { enabled: true, crawlLinks: true },
       sitemap: { enabled: true, host: "https://atc.fbritoferreira.com" },
       pages: [
         { path: "/", prerender: { enabled: true } },
@@ -32,6 +35,11 @@ const config = defineConfig({
     }),
     viteReact(),
   ],
+  // Prerendering starts a preview server and fetches each page from it. Left
+  // at "localhost" the server and the fetch can resolve the name to different
+  // address families: on the CI runner the fetch went to 127.0.0.1 and was
+  // refused. A literal address leaves nothing to resolve.
+  preview: { host: "127.0.0.1" },
   server: {
     proxy: {
       "/api/adsb": {
