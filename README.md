@@ -152,9 +152,16 @@ pnpm typecheck:functions
 # Reports, per airport, whether stored runway headings agree with the bearings
 # the surveyed thresholds imply. Every runway at one field shares one magnetic
 # variation, so the difference has to be constant; where it is not, the field
-# contradicts itself. Five US airports do. Needs no external source: the
-# thresholds are already NASR.
+# contradicts itself. Five US airports did until 2026-09-02, when every heading
+# was rederived from the survey. Needs no external source: the thresholds are
+# already NASR.
 ./node_modules/.bin/tsx scripts/heading-consistency.mjs
+
+# Puts the hand-entered headings from before that date back into the registry
+# (scripts/pre-fix-headings.json holds them) and reports how far they were out.
+# With --run-suite it also runs the tests on the old values and lists the ones
+# that fail, then restores the registry.
+./node_modules/.bin/tsx scripts/heading-mutation.mjs --run-suite
 ```
 
 `fp-analysis.mjs` imports the production detector modules and calls `runPredictiveRules`, the same entry point the browser uses. Its only deviation from the browser path is HTTP transport: `fetch` is shimmed to apply the rewrites that `vite.config.ts` declares, since the app fetches through relative proxy paths that do not resolve under Node. A local reimplementation of any detector would produce numbers describing the reimplementation rather than this system. That is why the import path is load-bearing and should not be replaced with a copy.  <!-- claim-verified: a subset that does something, not a count of the population -->
