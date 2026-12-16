@@ -186,7 +186,7 @@ const buildReplay = (scenario: Scenario): View => {
       flights: base.flights.flatMap((f) => {
         const at = trackAt(track, f.id, t);
         if (!at) return [];
-        return [{ ...f, positionNm: latLonToLocalNm(at.lat, at.lon, track.arp), headingDeg: at.headingDeg, speedKts: Math.round(at.speedKts) }];
+        return [{ ...f, positionNm: latLonToLocalNm(at.lat, at.lon, track.arp), headingDeg: at.headingDeg, speedKts: Math.round(at.speedKts), altitudeFt: Math.round(at.altFt) }];
       }),
     };
   };
@@ -226,7 +226,20 @@ const buildReplay = (scenario: Scenario): View => {
     marks,
     last,
     startFrame,
-    radar: track ? { center: track.arp, mapIcao: track.icao, runwayEnds: { [track.runwayId]: track.ends } } : {},
+    radar: track
+      ? {
+          center: track.arp,
+          mapIcao: track.icao,
+          // A strip named by one end is labelled at the end the track
+          // measures from; the scope labels the first of the two it is given.
+          runwayEnds: {
+            [track.runwayId]: track.runwayId.includes("/")
+              ? track.ends
+              : { leLat: track.ends.heLat, leLon: track.ends.heLon, heLat: track.ends.leLat, heLon: track.ends.leLon },
+          },
+          openRangeNm: track.openRangeNm,
+        }
+      : {},
   };
 };
 

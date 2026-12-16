@@ -16,7 +16,8 @@
  * for a take-off roll. Where the report is silent and a value had to be
  * assumed, the keyframe says so in `assumed`, and the replay screen prints it.
  */
-import type { RunwayEnds } from "./runway-ends-data";
+import { AIRPORTS } from "./airports";
+import { RUNWAY_ENDS, type RunwayEnds } from "./runway-ends-data";
 import type { ScenarioId } from "./scenarios";
 
 type Keyframe = {
@@ -24,6 +25,10 @@ type Keyframe = {
   t: number;
   /** Metres along the runway from `ends.he`, towards `ends.le`. */
   along: number;
+  /** Metres left of the centreline, facing from `ends.he` to `ends.le`. Absent is on it. */
+  offsetM?: number;
+  /** Feet above the field, for an aircraft in the air. Absent is on the ground. */
+  altFt?: number;
   /** True heading held from this keyframe to the next. */
   headingDeg: number;
   /** How the aircraft gets from this keyframe to the next. */
@@ -42,6 +47,8 @@ export type ReplayTrack = {
   runwayId: string;
   /** The runway as the replay draws it. */
   ends: RunwayEnds;
+  /** Range the scope opens at, where the runway alone would hide an approach. */
+  openRangeNm?: number;
   /** Printed on the replay screen: what the picture is and is not. */
   caveats: string[];
   flights: Record<string, Keyframe[]>;
@@ -50,19 +57,23 @@ export type ReplayTrack = {
 
 const M_PER_NM = 1852;
 
-/** A point `metres` from `from` along the line towards `to`, in degrees. Flat-earth over a runway's length. */
+/**
+ * A point `metres` from `from` along the line towards `to`, and `left` metres
+ * to the left of that direction, in degrees. Flat-earth over a runway's length.
+ */
 const alongLine = (
   from: { lat: number; lon: number },
   to: { lat: number; lon: number },
   metres: number,
+  left = 0,
 ) => {
   const k = Math.cos((from.lat * Math.PI) / 180);
   const dy = (to.lat - from.lat) * 60 * M_PER_NM;
   const dx = (to.lon - from.lon) * 60 * M_PER_NM * k;
   const len = Math.hypot(dx, dy);
   return {
-    lat: from.lat + ((dy / len) * metres) / (60 * M_PER_NM),
-    lon: from.lon + ((dx / len) * metres) / (60 * M_PER_NM * k),
+    lat: from.lat + ((dy / len) * metres + (dx / len) * left) / (60 * M_PER_NM),
+    lon: from.lon + ((dx / len) * metres - (dy / len) * left) / (60 * M_PER_NM * k),
   };
 };
 
@@ -186,8 +197,154 @@ const TENERIFE: ReplayTrack = {
   ],
 };
 
+// Los Angeles, 1 February 1991. Source: NTSB/AAR-91/08, 168 scanned pages;
+// page numbers below are the printed ones. Times are Pacific standard time.
+// The narrative follows the tower tape, and so do these; the cockpit voice
+// recorder extract runs one or two seconds off it and its tape speed varied
+// (p. 21). Zero is the sound of impact on that recorder, 18:06:59 (p. 97).
+const LAX_IMPACT = 18 * 3600 + 6 * 60 + 59;
+const pst = (h: number, m: number, s: number) => h * 3600 + m * 60 + s - LAX_IMPACT;
+
+const FT = 0.3048;
+const KT = 0.514444;
+const LAX_24L = RUNWAY_ENDS.KLAX["06R/24L"];
+// True bearing of the landing direction along today's surveyed ends.
+const LANDING_24L = 263;
+/** "a scrape on the concrete ... 2,354 feet from the threshold", beside taxiway 45 (p. 30). */
+const SCRAPE_M = 2354 * FT;
+// The recorder holds about 135 kt for the last 45 s except the final 7, in
+// which it falls to 117.73 kt (p. 22). Flown back from the scrape, that fixes
+// where the 737 was 7 s and 45 s before the end of the recording.
+const AT_MINUS_7 = SCRAPE_M - 7 * ((135 + 117.73) / 2) * KT;
+const AT_MINUS_45 = AT_MINUS_7 - 38 * 135 * KT;
+/** ROMEN, "about 6.2 miles from the 24L threshold" (p. 3). */
+const ROMEN_M = -6.2 * M_PER_NM;
+const T_ROMEN = pst(18, 4, 33);
+/** Where the straight leg from ROMEN to the 45-second point is at time `t`. */
+const onFinal = (t: number) => ROMEN_M + ((AT_MINUS_45 - ROMEN_M) * (t - T_ROMEN)) / (-45 - T_ROMEN);
+
+const LAX: ReplayTrack = {
+  icao: "KLAX",
+  arp: AIRPORTS.KLAX.arp,
+  // The reconstruction names the strip by the end in use.
+  runwayId: "24L",
+  ends: LAX_24L,
+  openRangeNm: 5,
+  caveats: [
+    "The 737 has two fixes from the report: inside the ROMEN fix when it first called the tower, and the collision point. Between them it is placed by its recorded airspeed, taken as ground speed, flown back from the collision.",
+    "The report does not time the touchdown. The recorder shows the descent ending 7 s before the recording does, and the first officer recalled touching down about 1,500 ft from the threshold; at the recorded speed those two do not agree. The replay puts the wheels on the ground for the last 7 s.",
+    "The Metroliner is shown holding short 90 m south of the centreline and lined up 30 s after it acknowledged the instruction. Both numbers are assumed: the report gives no hold-line distance and does not say when it entered the runway.",
+    "Distances are measured from today's surveyed runway end. The 1991 runway was 10,285 ft long and today's is about 600 ft longer; which end was extended is not established here, so every along-runway position carries up to that much error.",
+    "Heights are the two the captain called out, a thousand and five hundred feet, read as feet above the field. The report does not say which they were.",
+    "The other aircraft the tower was working are not drawn. The report times their calls and not their positions.",
+    "What the alert does here is a limit of the software, not a success: it is raised the moment the 737 appears, 2 min 25 s before the collision and 10 s before the Metroliner was told to enter the runway, because the reconstruction marks both aircraft for 24L. It stays at warning to the end. It does not change when the Metroliner lines up, when the landing clearance is given, or as the 737 crosses the threshold.",
+  ],
+  flights: {
+    "us-1493": [
+      {
+        t: T_ROMEN,
+        along: ROMEN_M,
+        altFt: 2270,
+        headingDeg: LANDING_24L,
+        to: "linear",
+        source: "p. 5: first call to the tower, 'inside ROMEN'; p. 3: ROMEN is about 6.2 miles from the threshold",
+        assumed: "placed at ROMEN itself, miles read as nautical; height interpolated between 'out of four' at 18:03:00 and a thousand feet at 18:05:41",
+      },
+      {
+        t: pst(18, 5, 41),
+        along: onFinal(pst(18, 5, 41)),
+        altFt: 1000,
+        headingDeg: LANDING_24L,
+        to: "linear",
+        source: "p. 95: captain calls out of a thousand feet",
+        assumed: "position is on the straight leg between the fixes either side",
+      },
+      {
+        t: pst(18, 6, 9),
+        along: onFinal(pst(18, 6, 9)),
+        altFt: 500,
+        headingDeg: LANDING_24L,
+        to: "linear",
+        source: "p. 96: captain calls five hundred feet, sink seven hundred a minute",
+        assumed: "position is on the straight leg between the fixes either side",
+      },
+      {
+        t: -45,
+        along: AT_MINUS_45,
+        altFt: 440,
+        headingDeg: LANDING_24L,
+        to: "linear",
+        source: "p. 22: about 135 kt over the last 45 s of the recording",
+        assumed: "the recording is taken to end at the impact; the report does not say so",
+      },
+      {
+        t: -7,
+        along: AT_MINUS_7,
+        headingDeg: LANDING_24L,
+        to: "linear",
+        source: "p. 22: descent ends and airspeed falls over the final 7 s, to 117.73 kt",
+      },
+      {
+        t: 0,
+        along: SCRAPE_M,
+        headingDeg: LANDING_24L,
+        source: "p. 30: first mark on the runway 2,354 ft from the threshold, beside taxiway 45",
+      },
+    ],
+    "skw-5569": [
+      {
+        t: pst(18, 3, 38),
+        along: SCRAPE_M,
+        offsetM: 90,
+        headingDeg: LANDING_24L + 90,
+        to: "linear",
+        source: "p. 5: tells the tower it is at taxiway 45 and would like to depart from there",
+        assumed: "90 m south of the centreline; the report gives no distance for the hold line",
+      },
+      {
+        t: pst(18, 4, 49),
+        along: SCRAPE_M,
+        offsetM: 90,
+        headingDeg: LANDING_24L + 90,
+        to: "linear",
+        source: "p. 5: acknowledges 'position and hold', its last transmission",
+      },
+      {
+        t: pst(18, 4, 49) + 30,
+        along: SCRAPE_M,
+        headingDeg: LANDING_24L,
+        to: "linear",
+        source: "p. 5: 'in the center of runway 24 left at the intersection with taxiway 45'",
+        assumed: "lined up 30 s after the acknowledgement; the report does not time it",
+      },
+      {
+        t: 0,
+        along: SCRAPE_M,
+        headingDeg: LANDING_24L,
+        source: "p. 30: first mark on the runway 2,354 ft from the threshold, beside taxiway 45",
+      },
+    ],
+  },
+  events: [
+    { t: pst(18, 3, 38), who: "SkyWest", text: "Tells the tower it is at taxiway 45 and would like to depart from there.", source: "p. 5" },
+    { t: pst(18, 3, 40), who: "Tower", text: "Tells SkyWest to taxi up to and hold short of 24L.", source: "p. 5" },
+    { t: pst(18, 4, 33), who: "USAir", text: "Calls the tower inside ROMEN. The call is not acknowledged.", source: "p. 5" },
+    { t: pst(18, 4, 44), who: "Tower", text: "Tells SkyWest to taxi into position and hold on 24L; traffic will cross downfield.", source: "p. 5" },
+    { t: pst(18, 4, 49), who: "SkyWest", text: "Acknowledges position and hold. Its last transmission.", source: "p. 5" },
+    { t: pst(18, 5, 16), who: "Tower", text: "Clears another aircraft to cross 24L at midfield.", source: "p. 5; tower transcript, pp. 136-139" },
+    { t: pst(18, 5, 29), who: "USAir", text: "Calls again, for the left side. Not answered directly.", source: "p. 5" },
+    { t: pst(18, 5, 41), who: "USAir", text: "Captain calls out of a thousand feet.", source: "p. 95" },
+    { t: pst(18, 5, 53), who: "Tower", text: "Clears USAir to land on 24L.", source: "p. 5" },
+    { t: pst(18, 5, 55), who: "USAir", text: "Reads the landing clearance back. Its last transmission.", source: "p. 5" },
+    { t: pst(18, 6, 9), who: "USAir", text: "Captain calls five hundred feet.", source: "p. 96" },
+    { t: pst(18, 6, 55), who: "Tower", text: "Tells the next departure to taxi into position and hold on 24L.", source: "tower transcript, pp. 136-139" },
+    { t: 0, who: "Both", text: "The aircraft collide at the taxiway 45 intersection.", source: "pp. 30, 97" },
+  ],
+};
+
 export const REPLAY_TRACKS: Partial<Record<ScenarioId, ReplayTrack>> = {
   "incident-tenerife-1977": TENERIFE,
+  "incident-lax-1991": LAX,
 };
 
 /**
@@ -203,6 +360,8 @@ export const trackAt = (track: ReplayTrack, flightId: string, t: number) => {
   const a = keys[i];
   const b = keys[i + 1];
   let along = a.along;
+  let offset = a.offsetM ?? 0;
+  let altFt = a.altFt ?? 0;
   let speedMs = 0;
   if (!b && i > 0) {
     // At the last fix, the speed the previous leg ended with.
@@ -214,17 +373,20 @@ export const trackAt = (track: ReplayTrack, flightId: string, t: number) => {
     const span = b.t - a.t;
     const f = (t - a.t) / span;
     const dist = b.along - a.along;
+    const side = (b.offsetM ?? 0) - offset;
+    altFt += ((b.altFt ?? 0) - altFt) * f;
     if (a.to === "accelerate-from-rest") {
       along = a.along + dist * f * f;
       speedMs = Math.abs((2 * dist * f) / span);
     } else {
       along = a.along + dist * f;
-      speedMs = Math.abs(dist / span);
+      speedMs = Math.hypot(dist, side) / span;
     }
+    offset += side * f;
   }
   const he = { lat: track.ends.heLat, lon: track.ends.heLon };
   const le = { lat: track.ends.leLat, lon: track.ends.leLon };
-  return { ...alongLine(he, le, along), headingDeg: a.headingDeg, speedKts: speedMs * 1.943844 };
+  return { ...alongLine(he, le, along, offset), headingDeg: a.headingDeg, speedKts: speedMs * 1.943844, altFt };
 };
 
 /** First and last keyframe times across the track's aircraft. */

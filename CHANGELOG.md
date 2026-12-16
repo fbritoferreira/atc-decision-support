@@ -4,6 +4,12 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- The Los Angeles 1991 replay runs the 3 min 20 s before the collision on
+  positions taken from NTSB/AAR-91/08 (`src/sim/replay-tracks.ts`). It shows a
+  limit and says so on screen: the runway alert is raised 2 min 25 s before
+  the collision, 10 s before the Metroliner was told to enter the runway, and
+  stays at warning, unchanged, to the end. A lead-up keyframe can now sit off
+  the centreline and carry a height.
 - Three alert texts were written for one scenario and shown everywhere. The
   wake and stacking alerts advised moving traffic "to 28R" at every airport,
   and the proximity alert advised re-routing helicopter traffic for any pair,
