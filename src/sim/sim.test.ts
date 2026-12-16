@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 import type { Flight } from "./types";
 import { SQUAWK_CODES } from "./squawk-codes";
 import { RUNWAY_ENDS } from "./runway-ends-data";
+import { REPLAY_TRACKS, trackedState } from "./replay-tracks";
 import { MAGNETIC_DECLINATION_DEG } from "./magnetic-declination-data";
 import { paletteByIndex } from "./runway-colors";
 import { updateTrails } from "./trails";
@@ -124,6 +125,18 @@ describe("historical incident corpus (Section 6.3)", () => {
     expect(categories(runAllRules(byId("incident-tenerife-1977")))).toContain(
       "runway-conflict",
     );
+    // Over the minutes before, where the state says where the runway is, the
+    // tier follows what the aircraft are doing: nothing with one aircraft on
+    // the runway, a warning while two back-taxi, critical once one is rolling
+    // at the other. And at Los Angeles in 1991: nothing while the departure
+    // holds short, a warning once it is on the runway under an arrival,
+    // critical when the arrival is too close for the runway to be cleared.
+    const tierAt = (id: "incident-tenerife-1977" | "incident-lax-1991", t: number) => {
+      const state = trackedState(REPLAY_TRACKS[id]!, byId(id), t);
+      return runAllRules(state).find((a) => a.category === "runway-conflict")?.severity;
+    };
+    expect([-400, -200, -20, 0].map((t) => tierAt("incident-tenerife-1977", t))).toEqual([undefined, "warning", "critical", "critical"]);
+    expect([-140, -90, -40, 0].map((t) => tierAt("incident-lax-1991", t))).toEqual([undefined, "warning", "critical", "critical"]);
   });
 
   it("Avianca 052 raises a fuel hold", () => {

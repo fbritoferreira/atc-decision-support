@@ -6,9 +6,9 @@ import { RadarMap } from "#/components/RadarMap";
 import { tick } from "#/sim/engine";
 import { runPredictiveRules } from "#/sim/predict";
 import { SCENARIOS, type Scenario } from "#/sim/scenarios";
-import { AIRPORTS, latLonToLocalNm } from "#/sim/airports";
+import { AIRPORTS } from "#/sim/airports";
 import { RECORDED_REPLAYS, type RecordedReplay } from "#/sim/recorded-replays";
-import { REPLAY_TRACKS, trackAt, trackSpan } from "#/sim/replay-tracks";
+import { REPLAY_TRACKS, trackedState, trackSpan } from "#/sim/replay-tracks";
 import type { RunwayEnds } from "#/sim/runway-ends-data";
 import type { Alert, AlertSeverity, SimState, TrailPoint } from "#/sim/types";
 import { seo } from "#/lib/seo";
@@ -178,18 +178,8 @@ const buildReplay = (scenario: Scenario): View => {
   // speed substituted; an aircraft is absent until its first fix.
   const span = track ? trackSpan(track) : undefined;
   const startFrame = span ? Math.ceil(span.start / STEP_S) : 0;
-  const tracked = (frameNo: number): SimState => {
-    if (!track) return base;
-    const t = (startFrame + frameNo) * STEP_S;
-    return {
-      ...base,
-      flights: base.flights.flatMap((f) => {
-        const at = trackAt(track, f.id, t);
-        if (!at) return [];
-        return [{ ...f, positionNm: latLonToLocalNm(at.lat, at.lon, track.arp), headingDeg: at.headingDeg, speedKts: Math.round(at.speedKts), altitudeFt: Math.round(at.altFt) }];
-      }),
-    };
-  };
+  const tracked = (frameNo: number): SimState =>
+    track ? trackedState(track, base, (startFrame + frameNo) * STEP_S) : base;
   let st: SimState = { ...(track ? tracked(0) : base), speed: 1, trails: {} };
   const callsign = new Map(base.flights.map((f) => [f.id, f.callsign]));
   const frames: SimState[] = [];

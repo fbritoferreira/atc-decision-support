@@ -16,9 +16,10 @@
  * for a take-off roll. Where the report is silent and a value had to be
  * assumed, the keyframe says so in `assumed`, and the replay screen prints it.
  */
-import { AIRPORTS } from "./airports";
+import { AIRPORTS, latLonToLocalNm } from "./airports";
 import { RUNWAY_ENDS, type RunwayEnds } from "./runway-ends-data";
 import type { ScenarioId } from "./scenarios";
+import type { SimState } from "./types";
 
 type Keyframe = {
   /** Seconds relative to the moment the scenario encodes; negative is before. */
@@ -116,7 +117,7 @@ const TENERIFE: ReplayTrack = {
     "The report gives no taxi speeds and no distances for the taxiways; its position diagrams are appendices missing from the copy used.",
     "The runway is drawn at its 1977 length of 3,400 m on today's surveyed axis. Taxiways, aprons and terminal are today's, from OpenStreetMap, not the 1977 layout.",
     "The collision is placed where the report puts the Pan Am wreckage, 1,385 m from the runway 30 end. It notes the aircraft may have moved after impact.",
-    "What the alert does here is a limit of the software, not a success: it is raised when the second aircraft enters the runway, 4 min 45 s before the collision, and stays the same through the four minutes in which both were taxiing as instructed. It does not change when the KLM begins its take-off roll.",
+    "The runway alert reads where the aircraft are. It is a warning from the moment the second aircraft enters the runway, 4 min 45 s before the collision, while both taxi at under 40 kt. It becomes critical 25 s before the collision, about 12 s after the take-off roll began, when the KLM passes 40 kt with the Pan Am ahead of it. That time rests on the constant acceleration assumed here. Until 17 December 2026 the alert stood at critical from the first moment and never changed; this replay is what showed that.",
   ],
   flights: {
     "klm-4805": [
@@ -237,7 +238,7 @@ const LAX: ReplayTrack = {
     "Distances are measured from today's surveyed runway end. The 1991 runway was 10,285 ft long and today's is about 600 ft longer; which end was extended is not established here, so every along-runway position carries up to that much error.",
     "Heights are the two the captain called out, a thousand and five hundred feet, read as feet above the field. The report does not say which they were.",
     "The other aircraft the tower was working are not drawn. The report times their calls and not their positions.",
-    "What the alert does here is a limit of the software, not a success: it is raised the moment the 737 appears, 2 min 25 s before the collision and 10 s before the Metroliner was told to enter the runway, because the reconstruction marks both aircraft for 24L. It stays at warning to the end. It does not change when the Metroliner lines up, when the landing clearance is given, or as the 737 crosses the threshold.",
+    "The runway alert reads where the aircraft are. There is none while the Metroliner holds short. It is a warning once the Metroliner is standing on the runway with the 737 on final, 1 min 40 s before the collision, and critical 55 s before it, when the 737 at its speed then is under 40 s from the threshold; the landing clearance had been given 11 s earlier. The 40 s is a parameter of the software, and the warning's start rests on the 30 s assumed for lining up. On six ordinary airport-days of archived traffic at LaGuardia, Kennedy and Newark the critical condition did not occur. Until 17 December 2026 the alert was raised while the Metroliner was still holding short and never rose above warning; this replay is what showed that.",
   ],
   flights: {
     "us-1493": [
@@ -388,6 +389,27 @@ export const trackAt = (track: ReplayTrack, flightId: string, t: number) => {
   const le = { lat: track.ends.leLat, lon: track.ends.leLon };
   return { ...alongLine(he, le, along, offset), headingDeg: a.headingDeg, speedKts: speedMs * 1.943844, altFt };
 };
+
+/**
+ * The scenario's state as it stood `t` seconds from the encoded moment: its
+ * own flights with the track's position, heading, speed and height
+ * substituted, an aircraft absent until its first fix, and the track's runway
+ * given in the same frame so the runway rule can read who is on it.
+ */
+export const trackedState = (track: ReplayTrack, base: SimState, t: number): SimState => ({
+  ...base,
+  runwayStrips: {
+    [track.runwayId]: {
+      a: latLonToLocalNm(track.ends.heLat, track.ends.heLon, track.arp),
+      b: latLonToLocalNm(track.ends.leLat, track.ends.leLon, track.arp),
+    },
+  },
+  flights: base.flights.flatMap((f) => {
+    const at = trackAt(track, f.id, t);
+    if (!at) return [];
+    return [{ ...f, positionNm: latLonToLocalNm(at.lat, at.lon, track.arp), headingDeg: at.headingDeg, speedKts: Math.round(at.speedKts), altitudeFt: Math.round(at.altFt) }];
+  }),
+});
 
 /** First and last keyframe times across the track's aircraft. */
 export const trackSpan = (track: ReplayTrack) => {

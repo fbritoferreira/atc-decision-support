@@ -522,10 +522,157 @@ export const wakeGapMargins = (state: SimState): number[] =>
     .filter((p) => p.required > 0)
     .map((p) => p.gap - p.required);
 
+/** At or above this ground speed along a runway an aircraft is taking off or landing, not taxiing. */
+const ROLLING_KTS = 40;
+/** An aircraft within this distance of the centreline, between the ends, is on the runway. 100 ft. */
+const ON_STRIP_NM = 100 / 6076.12;
+/**
+ * An arrival this close to the threshold in time, with an aircraft standing
+ * on the runway beyond it, can no longer be given the separation of JO
+ * 7110.65 3-10-3, under which it must not cross the landing threshold until a
+ * departure ahead is airborne and 6,000 ft from that threshold or past the
+ * runway end. The figure is a parameter and not a quotation: 6,000 ft from a
+ * standing start at 2 m/s2, the acceleration the Tenerife report's own times
+ * give the KLM 747, takes 43 seconds.
+ */
+const ARRIVAL_COMMITTED_S = 40;
+/**
+ * Below this an aircraft on a runway is standing, not vacating. The
+ * distinction carries the whole cost of the arrival tiers. On six ordinary
+ * airport-days of archived traffic (LaGuardia, Kennedy and Newark, 6 May 2025
+ * and 23 March 2026) an arrival came within ARRIVAL_COMMITTED_S of a threshold
+ * with an aircraft beyond it at under 40 kt 467 times: the aircraft ahead had
+ * just landed and was slowing to its exit. With the aircraft ahead under 3 kt
+ * it happened nine times, all at Newark on one day and all more than 6,300 ft
+ * down the runway, and within the 6,000 ft of 3-10-3 it did not happen.
+ */
+const STANDING_KTS = 3;
+/** The distance from the landing threshold inside which an aircraft ahead denies 3-10-3 to every category. */
+const DENIES_THRESHOLD_NM = 6000 / 6076.12;
+/** A line-up is told of "the closest traffic within 6 flying miles" (JO 7110.65 3-9-4); beyond that an arrival is not yet this runway's traffic. */
+const ARRIVAL_IN_VIEW_NM = 6;
+
+/**
+ * The runway-conflict doctrine where the state says where the runway is.
+ *
+ * Without a strip the doctrine can test only that two aircraft are assigned
+ * the same runway in conflicting phases. Run over the minutes before two
+ * accidents, that was wrong in both directions: at Tenerife it stood at
+ * critical through four minutes of back-taxiing the tower had instructed and
+ * did not change when the take-off roll began, and at Los Angeles in 1991 it
+ * was raised while the departure was still holding short and never rose above
+ * warning. With a strip it reads three things instead: whether each aircraft
+ * is on the runway, whether it is rolling, and how many seconds an arrival is
+ * from the threshold.
+ */
+const runwayConflictsOnStrip = (
+  state: SimState,
+  rwy: string,
+  strip: { a: { x: number; y: number }; b: { x: number; y: number } },
+  flights: Flight[],
+): Alert[] => {
+  const dx = strip.b.x - strip.a.x;
+  const dy = strip.b.y - strip.a.y;
+  const length = Math.hypot(dx, dy);
+  const ux = dx / length;
+  const uy = dy / length;
+  const seen = flights.map((f) => {
+    const px = f.positionNm.x - strip.a.x;
+    const py = f.positionNm.y - strip.a.y;
+    const along = px * ux + py * uy;
+    const rad = f.headingDeg * (Math.PI / 180);
+    // North is minus y in this frame. Plus one is facing from a towards b.
+    const facing = Math.sin(rad) * ux - Math.cos(rad) * uy >= 0 ? 1 : -1;
+    return {
+      f,
+      along,
+      facing,
+      onStrip: Math.abs(px * uy - py * ux) <= ON_STRIP_NM && along >= -ON_STRIP_NM && along <= length + ON_STRIP_NM,
+      rolling: f.speedKts >= ROLLING_KTS,
+    };
+  });
+  const onGround = seen.filter((v) => v.onStrip && v.f.altitudeFt === 0);
+  const alerts: Alert[] = [];
+
+  // An aircraft rolling along the runway with another on it ahead.
+  const struck = new Set<string>();
+  for (const roller of onGround) {
+    if (!roller.rolling) continue;
+    for (const ahead of onGround) {
+      const aheadNm = (ahead.along - roller.along) * roller.facing;
+      if (ahead === roller || ahead.rolling || aheadNm < -ON_STRIP_NM) continue;
+      struck.add(roller.f.id).add(ahead.f.id);
+      const feet = Math.max(0, Math.round((aheadNm * 6076.12) / 10) * 10);
+      alerts.push({
+        id: `rwy-multi-dep-${rwy}`,
+        severity: "critical",
+        category: "runway-conflict",
+        title: `${rwy} occupied ahead of ${roller.f.callsign}`,
+        detail: `${roller.f.callsign} at ${Math.round(roller.f.speedKts)} kt on the runway, ${ahead.f.callsign} ${feet} ft ahead at ${Math.round(ahead.f.speedKts)} kt`,
+        flightIds: [roller.f.id, ahead.f.id],
+        reason: `Two aircraft are on runway ${rwy} and one of them is rolling toward the other.`,
+        suggestedAction: `Stop ${roller.f.callsign}; confirm ${ahead.f.callsign} is clear before the runway is used.`,
+        createdAtTick: state.tick,
+        runwayId: rwy,
+      });
+    }
+  }
+  if (alerts.length === 0 && onGround.length >= 2) {
+    alerts.push({
+      id: `rwy-multi-dep-${rwy}`,
+      severity: "warning",
+      category: "runway-conflict",
+      title: `${rwy} has ${onGround.length} aircraft on it, none rolling`,
+      detail: `${onGround.map((v) => v.f.callsign).join(", ")} on ${rwy}`,
+      flightIds: onGround.map((v) => v.f.id),
+      reason: `More than one aircraft is on runway ${rwy}. None is at take-off or landing speed, which is what a back-taxi or a line-up in sequence looks like.`,
+      suggestedAction: `Issue no take-off or landing clearance on ${rwy} until one aircraft is left on it.`,
+      createdAtTick: state.tick,
+      runwayId: rwy,
+    });
+  }
+
+  // An arrival in the air with an aircraft standing on the runway beyond the threshold.
+  for (const arrival of seen) {
+    if (arrival.f.type !== "arrival" || arrival.f.phase !== "final" || arrival.f.altitudeFt === 0) continue;
+    const threshold = arrival.facing > 0 ? 0 : length;
+    const toThresholdNm = (threshold - arrival.along) * arrival.facing;
+    const standing = onGround.find((v) => {
+      const past = (v.along - threshold) * arrival.facing;
+      return v.f.speedKts < STANDING_KTS && past >= -ON_STRIP_NM && past <= DENIES_THRESHOLD_NM;
+    });
+    if (!standing || struck.has(arrival.f.id) || arrival.f.speedKts <= 0 || toThresholdNm > ARRIVAL_IN_VIEW_NM) continue;
+    const seconds = Math.max(0, Math.round((toThresholdNm / arrival.f.speedKts) * 3600));
+    const committed = seconds < ARRIVAL_COMMITTED_S;
+    alerts.push({
+      id: `rwy-mix-${rwy}`,
+      severity: committed ? "critical" : "warning",
+      category: "runway-conflict",
+      title: `${rwy} occupied, ${arrival.f.callsign} ${seconds} s from the threshold`,
+      detail: `${arrival.f.callsign} on final at ${Math.round(arrival.f.speedKts)} kt, ${standing.f.callsign} standing on the runway`,
+      flightIds: [arrival.f.id, standing.f.id],
+      reason: committed
+        ? `An arrival must not cross the threshold until a departure ahead is airborne and 6,000 ft along or past the runway end (JO 7110.65 3-10-3). ${standing.f.callsign} is not moving and ${arrival.f.callsign} is under ${ARRIVAL_COMMITTED_S} s out, so that cannot now be met.`
+        : `${standing.f.callsign} is on runway ${rwy} and ${arrival.f.callsign} is on final to it. Without surface safety logic an arrival is not cleared to land with an aircraft holding in position (JO 7110.65 3-9-4).`,
+      suggestedAction: committed
+        ? `Send ${arrival.f.callsign} around.`
+        : `Withhold landing clearance from ${arrival.f.callsign} until ${standing.f.callsign} rolls or is off the runway.`,
+      createdAtTick: state.tick,
+      runwayId: rwy,
+    });
+  }
+  return alerts;
+};
+
 // Doctrine: a runway hosts exactly one operating aircraft at a time.
 const detectRunwayConflicts = (state: SimState): Alert[] => {
   const alerts: Alert[] = [];
   for (const [rwy, flights] of Object.entries(groupByRunway(state))) {
+    const strip = state.runwayStrips?.[rwy];
+    if (strip) {
+      alerts.push(...runwayConflictsOnStrip(state, rwy, strip, flights));
+      continue;
+    }
     const arrivalsActive = flights.filter((f) => f.type === "arrival" && f.phase === "final");
     const departuresActive = flights.filter(
       (f) => f.type === "departure" && (f.phase === "queued" || f.phase === "taxi-out"),
@@ -579,8 +726,6 @@ const detectRunwayConflicts = (state: SimState): Alert[] => {
   return [...alerts, ...runwayOccupied(state)];
 };
 
-/** At or above this ground speed along a runway an aircraft is taking off or landing, not taxiing. */
-const ROLLING_KTS = 40;
 /**
  * A contact reporting an altitude is on or over the runway below this height.
  * Wide, because without an altimeter setting the pressure altitude is off by

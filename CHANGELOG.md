@@ -4,6 +4,17 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- The runway-conflict rule reads the runway where the state says where it is
+  (`runwayStrips`, set today by a replay driven by a lead-up). It reads
+  whether each aircraft is within 100 ft of the centreline, whether it is at
+  40 kt or more, and how many seconds an arrival is from the threshold.
+  Tenerife is now a warning from 4 min 45 s out and critical from 25 s; Los
+  Angeles 1991 raises nothing while the Metroliner holds short, is a warning
+  from 1 min 40 s and critical from 55 s. The first version counted any
+  aircraft under 40 kt as standing; on six ordinary airport-days of archived
+  traffic that condition occurred 467 times, so the rule requires under 3 kt
+  and within 6,000 ft of the threshold, which occurred zero times. The 40 s
+  is a parameter. Scenarios and live mode are unchanged.
 - The Los Angeles 1991 replay runs the 3 min 20 s before the collision on
   positions taken from NTSB/AAR-91/08 (`src/sim/replay-tracks.ts`). It shows a
   limit and says so on screen: the runway alert is raised 2 min 25 s before

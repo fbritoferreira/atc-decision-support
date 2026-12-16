@@ -187,6 +187,15 @@ export type SimState = {
   /** Field elevation of the airport this state describes, feet. Live mode only. */
   fieldElevationFt?: number;
   /**
+   * The two ends of a runway in the state's own frame, nautical miles, keyed
+   * by the name flights are assigned it under. Present only where positions
+   * are real ones on a surveyed strip, which today is a replay driven by a
+   * lead-up track. Where it is present the runway-conflict doctrine reads
+   * where each aircraft is; where it is absent, as in every scenario, the
+   * doctrine has phase and assignment alone to go on.
+   */
+  runwayStrips?: Record<string, { a: { x: number; y: number }; b: { x: number; y: number } }>;
+  /**
    * Which airport the weather in this state was observed for, when it was
    * observed at all. A live session seeds a default block (VFR, calm, ten
    * miles, twenty thousand feet) so the shape is valid before the first METAR
