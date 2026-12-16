@@ -495,7 +495,7 @@ const detectWakeSpacing = (state: SimState): Alert[] => {
                     ? " Conditions are visual: if the trailing pilot has accepted visual separation, this minimum does not apply to the pair (JO 7110.65 7-2-1), which is unobservable from surveillance."
                     : ""
                 }`,
-          suggestedAction: `Vector ${trail.callsign} for 360° or reduce to 180 kts; consider re-sequencing to 28R if available.`,
+          suggestedAction: `Vector ${trail.callsign} for 360° or reduce to 180 kts; consider re-sequencing to another runway if one is available.`,
           createdAtTick: state.tick,
           runwayId: rwy,
         });
@@ -1145,7 +1145,7 @@ const detectCascadingDelay = (state: SimState): Alert[] => {
           .filter((f) => f.assignedRunway === rwy)
           .map((f) => f.id),
         reason: `Compressed sequencing creates cascading downstream delays at gate, taxi, and connections.`,
-        suggestedAction: `Speed-control inbound stream now; offload to 28R or hold on STAR.`,
+        suggestedAction: `Speed-control inbound stream now; offload to another runway if one is available, or hold on the arrival.`,
         createdAtTick: state.tick,
         runwayId: rwy,
       });
@@ -1411,8 +1411,8 @@ const detectProximityConflict = (state: SimState): Alert[] => {
           flightIds: [a.id, b.id],
           reason: parallel
             ? `Aircraft attributed to distinct parallel runways (${a.assignedRunway}, ${b.assignedRunway}) with no convergence: simultaneous parallel approach geometry, ordinary at this spacing. Escalates only if the pair begins converging (tau test).`
-            : `TCAS RA threshold ~0.5 NM horizontal / 200 ft vertical. Below ${PROXIMITY_HORIZONTAL_NM} NM / ${PROXIMITY_VERTICAL_FT} ft = warning. Mixed fixed-wing and rotor traffic at shared corridors compounds risk.`,
-          suggestedAction: `Issue immediate vector or altitude change to one aircraft. Confirm visual on both. Re-route helicopter traffic away from approach corridor.`,
+            : `TCAS RA threshold ~0.5 NM horizontal / 200 ft vertical. Below ${PROXIMITY_HORIZONTAL_NM} NM / ${PROXIMITY_VERTICAL_FT} ft = warning.`,
+          suggestedAction: `Issue immediate vector or altitude change to one aircraft. Confirm visual on both.`,
           createdAtTick: state.tick,
         });
       }

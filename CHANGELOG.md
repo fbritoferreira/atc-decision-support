@@ -4,6 +4,13 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- Three alert texts were written for one scenario and shown everywhere. The
+  wake and stacking alerts advised moving traffic "to 28R" at every airport,
+  and the proximity alert advised re-routing helicopter traffic for any pair,
+  two airliners included. They now say another runway if one is available,
+  and the helicopter sentences are gone. Detection is unchanged.
+- The About page and the live airport list credit adsb.fi beside adsb.lol,
+  with the link its open-data terms ask for.
 - Four recent events replay from recorded public ADS-B positions
   (`src/sim/recorded-replays.ts`, frames under `public/replays/` written by
   `scripts/replay-archive.mjs --screen`): LaGuardia 2025 and 2026, Kennedy

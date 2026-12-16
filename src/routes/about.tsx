@@ -96,8 +96,12 @@ function About() {
           Live traffic from{" "}
           <a href="https://adsb.lol" className="text-[var(--color-advisory)] underline">
             adsb.lol
+          </a>{" "}
+          and{" "}
+          <a href="https://adsb.fi" className="text-[var(--color-advisory)] underline">
+            adsb.fi
           </a>
-          , a volunteer ADS-B network. Weather from the{" "}
+          , volunteer ADS-B networks. Weather from the{" "}
           <a
             href="https://aviationweather.gov"
             className="text-[var(--color-advisory)] underline"

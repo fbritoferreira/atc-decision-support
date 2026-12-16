@@ -47,6 +47,7 @@ rsync -a \
   --exclude scripts/verify-like-ci.sh \
   "$SRC/" "$DEST/"
 
+
 TSX_VERSION="$("$SRC/node_modules/.bin/tsx" --version 2>/dev/null | grep -o 'tsx v[0-9.]*' | cut -dv -f2 || echo 4.22.4)"
 
 python3 - "$DEST" "$TSX_VERSION" <<'PY'

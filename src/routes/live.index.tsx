@@ -10,7 +10,7 @@ export const Route = createFileRoute("/live/")({
       path: "/live",
       title: "Live airport directory",
       description:
-        "Airports available for live monitoring: each pulls real-time ADS-B traffic from adsb.lol and live METAR weather from aviationweather.gov into the detector stack.",
+        "Airports available for live monitoring: each pulls real-time ADS-B traffic from adsb.lol or adsb.fi and live METAR weather from aviationweather.gov into the detector stack.",
       breadcrumb: [{ name: "Live airports", path: "/live" }],
       nodes: [
         {
@@ -49,7 +49,8 @@ function LiveIndex() {
       </header>
       <main className="px-6 py-8">
         <p className="mb-6 max-w-2xl text-sm text-[var(--color-text-dim)]">
-          Each airport pulls real-time ADS-B traffic from adsb.lol and live
+          Each airport pulls real-time ADS-B traffic from adsb.lol or{" "}
+          <a href="https://adsb.fi" className="underline underline-offset-4">adsb.fi</a> and live
           METAR weather from aviationweather.gov. Open one in this tab, or in a
           new window for multi-screen control room setups.
         </p>

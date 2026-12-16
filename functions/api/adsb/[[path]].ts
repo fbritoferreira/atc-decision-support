@@ -97,7 +97,8 @@ const openSky = async (lat: number, lon: number, distNm: number, waitUntil: (p: 
   return { res, out };
 };
 
-export const onRequest: PagesFunction = async ({ params, request, waitUntil }) => {
+export const onRequest: PagesFunction = async (context) => {
+  const { params, request, waitUntil } = context;
   const segments = Array.isArray(params.path) ? params.path : params.path ? [params.path] : [];
   const url = new URL(request.url);
   const path = `/${segments.join("/")}`;
@@ -139,6 +140,8 @@ export const onRequest: PagesFunction = async ({ params, request, waitUntil }) =
       return out ?? new Response(JSON.stringify({ error: `opensky ${res.status}` }), { status: 502 });
     }
   }
+
+  const tried: string[] = [];
 
   const primary = await proxyWithCache(`https://api.adsb.lol${path}${url.search}`, 25, waitUntil);
   let primaryOutcome = `adsb.lol ${primary.status}`;
@@ -208,6 +211,7 @@ export const onRequest: PagesFunction = async ({ params, request, waitUntil }) =
     JSON.stringify({
       error: "no upstream returned traffic",
       tried: [
+        ...tried,
         primaryOutcome,
         `airplanes.live ${fallback.status}`,
         `adsb.fi ${third.status}`,

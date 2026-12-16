@@ -47,6 +47,8 @@ export const proxyWithCache = async (
   upstreamUrl: string,
   freshSeconds: number,
   waitUntil: (p: Promise<unknown>) => void,
+  // Extra request headers for the upstream.
+  extraHeaders: Record<string, string> = {},
 ): Promise<Response> => {
   const cache = (caches as unknown as { default: Cache }).default;
   const cacheKey = new Request(upstreamUrl);
@@ -61,7 +63,7 @@ export const proxyWithCache = async (
 
   let upstream: Response | undefined;
   try {
-    upstream = await fetch(upstreamUrl, { headers: { "user-agent": USER_AGENT } });
+    upstream = await fetch(upstreamUrl, { headers: { "user-agent": USER_AGENT, ...extraHeaders } });
   } catch {
     upstream = undefined;
   }
