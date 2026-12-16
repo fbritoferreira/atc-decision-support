@@ -6,7 +6,7 @@ import {
   crossTrackToEndNm,
 } from "./runway-geometry";
 import { wakeFromType } from "./wake-lookup";
-import type { Flight, SurfaceContact } from "./types";
+import type { FinalContact, Flight, SurfaceContact } from "./types";
 
 type AdsbRecord = {
   hex: string;
@@ -353,6 +353,51 @@ export const surfaceContactsOf = (rec: AdsbRecord, airport: Airport): SurfaceCon
   return out;
 };
 
+/** How far out an arrival is read as on short final to a runway. */
+const FINAL_MAX_NM = 3;
+/** Above this over the field an aircraft on the centreline is not about to land on it. */
+const FINAL_MAX_HEIGHT_FT = 1500;
+/** Below this an aircraft over the centreline is not a landing aeroplane. */
+const FINAL_MIN_KTS = 90;
+
+/**
+ * The runway ends this record is on short final to. The gates are the ones
+ * the rule that reads these was costed with on six archive days, and they are
+ * narrow on purpose: 100 ft of the centreline keeps an arrival to a parallel
+ * runway off this one.
+ */
+export const finalContactsOf = (rec: AdsbRecord, airport: Airport): FinalContact[] => {
+  if (rec.lat === undefined || rec.lon === undefined || typeof rec.alt_baro !== "number") return [];
+  if ((rec.seen_pos ?? 0) > SURFACE_MAX_AGE_S || rec.track === undefined) return [];
+  if (rec.alt_baro >= airport.elevationFt + FINAL_MAX_HEIGHT_FT || (rec.gs ?? 0) < FINAL_MIN_KTS) return [];
+  const pos = latLonToLocalNm(rec.lat, rec.lon, airport.arp);
+  const track = rec.track;
+  const ends = airportEndGeometries(airport);
+  return ends.flatMap((end) => {
+    const toThresholdNm = alongTrackToThresholdNm(pos, end);
+    const first = ends.find((e) => e.runwayId === end.runwayId && e.endLabel === end.runwayId.split("/")[0]);
+    if (
+      !first ||
+      crossTrackToEndNm(pos, end) > SURFACE_HALF_WIDTH_NM ||
+      toThresholdNm <= 0 ||
+      toThresholdNm > FINAL_MAX_NM ||
+      Math.abs(((track - end.trueCourseDeg + 540) % 360) - 180) >= SURFACE_COURSE_GATE_DEG
+    )
+      return [];
+    return [
+      {
+        id: rec.hex,
+        callsign: (rec.flight ?? rec.r ?? rec.hex).trim(),
+        runwayId: end.runwayId,
+        direction: end === first ? 1 : -1,
+        thresholdAlongNm: end === first ? 0 : -alongTrackToThresholdNm(end.threshold, first),
+        toThresholdNm,
+        speedKts: rec.gs ?? 0,
+      } as const,
+    ];
+  });
+};
+
 export type LiveTrafficResult = {
   /** Contacts classified as arrivals or departures for this airport. */
   flights: Flight[];
@@ -360,6 +405,8 @@ export type LiveTrafficResult = {
   contacts: number;
   /** Every contact on a runway, classified or not. */
   surface: SurfaceContact[];
+  /** Every airborne contact on short final to a runway. */
+  onFinal: FinalContact[];
   /**
    * Seconds since the edge proxy fetched this picture from the upstream feed,
    * from its `x-proxy-age` header, or undefined when that header is absent
@@ -422,6 +469,7 @@ export const fetchLiveTrafficDetailed = async (
     flights,
     contacts: records.length,
     surface: records.flatMap((rec) => surfaceContactsOf(rec, airport)),
+    onFinal: records.flatMap((rec) => finalContactsOf(rec, airport)),
     ageSeconds,
     stale: res.headers.get("x-proxy-stale") === "true",
   };

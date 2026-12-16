@@ -4,6 +4,15 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- Live mode raises a critical when an airborne arrival is under 40 s from a
+  threshold and an aircraft on that runway is on the ground, under 3 kt,
+  within 6,000 ft past it (`finalContactsOf` in `src/sim/live-adsb.ts`,
+  `runwayOccupied` in `src/sim/rules.ts`). Costed first on six ordinary
+  airport-days of archived traffic: no such pair at 40 s, 22 out to 3 NM, the
+  nearest at 43 s, and no alert in 518,400 one-second snapshots through the
+  pipeline. With the standing limit loosened to 40 kt one LaGuardia hour
+  raised 8, so the rule is reached. No archived day held contains the event;
+  detection is shown on a real arrival with a planted stopped aircraft.
 - The runway-conflict rule reads the runway where the state says where it is
   (`runwayStrips`, set today by a replay driven by a lead-up). It reads
   whether each aircraft is within 100 ft of the centreline, whether it is at

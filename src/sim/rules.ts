@@ -785,6 +785,39 @@ const runwayOccupied = (state: SimState): Alert[] => {
       });
     }
   }
+  // An arrival about to cross the threshold of a runway an aircraft is
+  // standing on. Critical only: the same six archive days hold 22 arrivals
+  // inside 3 NM of a threshold with an aircraft stopped within 6,000 ft of it,
+  // which is a departure lined up ahead of an arrival and is routine. None
+  // came within ARRIVAL_COMMITTED_S; the nearest was 43 s.
+  for (const arrival of state.onFinal ?? []) {
+    const secs = (arrival.toThresholdNm / arrival.speedKts) * 3600;
+    if (secs >= ARRIVAL_COMMITTED_S) continue;
+    for (const standing of surface) {
+      const pastNm = (standing.alongNm - arrival.thresholdAlongNm) * arrival.direction;
+      if (
+        standing.id === arrival.id ||
+        standing.runwayId !== arrival.runwayId ||
+        standing.altitudeFt !== undefined ||
+        standing.speedKts >= STANDING_KTS ||
+        pastNm < 0 ||
+        pastNm > DENIES_THRESHOLD_NM
+      )
+        continue;
+      alerts.push({
+        id: `rwy-final-${arrival.runwayId}-${arrival.id}-${standing.id}`,
+        severity: "critical",
+        category: "runway-conflict",
+        title: `${arrival.runwayId} occupied, ${arrival.callsign} ${Math.round(secs)} s from the threshold`,
+        detail: `${arrival.callsign} on final at ${Math.round(arrival.speedKts)} kt, ${standing.callsign} standing ${Math.round((pastNm * 6076.12) / 10) * 10} ft past the threshold`,
+        flightIds: [arrival.id, standing.id],
+        reason: `An arrival must not cross the threshold until a departure ahead is airborne and at least 6,000 ft along the runway, or has left it (JO 7110.65 3-10-3). ${standing.callsign} is not moving and ${arrival.callsign} is ${Math.round(secs)} s out; the ${ARRIVAL_COMMITTED_S} s is a parameter of this software and not a figure from the order.`,
+        suggestedAction: `Send ${arrival.callsign} around unless ${standing.callsign} is confirmed rolling or clear.`,
+        createdAtTick: state.tick,
+        runwayId: arrival.runwayId,
+      });
+    }
+  }
   return alerts;
 };
 

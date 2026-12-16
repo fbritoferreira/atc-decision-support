@@ -123,7 +123,7 @@ for (let t = FROM; t <= TO; t += STEP) {
   current = snapshot(t);
   // --no-hold classifies every contact from this snapshot alone, as ingest
   // did before a held contact kept its class, so the two can be compared.
-  const { flights, surface } = await fetchLiveTrafficDetailed(
+  const { flights, surface, onFinal } = await fetchLiveTrafficDetailed(
     airport,
     argv.includes("--no-hold") ? [] : state.flights,
   );
@@ -133,6 +133,7 @@ for (let t = FROM; t <= TO; t += STEP) {
     icao: ICAO,
     flights,
     surface,
+    onFinal,
     clockMin: d.getUTCHours() * 60 + d.getUTCMinutes(),
     ageSeconds: 0,
     stale: false,

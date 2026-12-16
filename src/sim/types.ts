@@ -154,6 +154,25 @@ export type SurfaceContact = {
   altitudeFt: number | undefined;
 };
 
+/**
+ * An airborne aircraft lined up with a runway and within 3 NM of the
+ * threshold it is flying toward. Live mode only. Kept apart from the surface
+ * contacts because it is not on the runway and must not be drawn or counted
+ * as though it were.
+ */
+export type FinalContact = {
+  id: string;
+  callsign: string;
+  /** Registry strip id, "13/31". */
+  runwayId: string;
+  /** 1 landing toward the second-named end, -1 toward the first. */
+  direction: 1 | -1;
+  /** Where its threshold lies along the strip from the first-named end, NM: zero or the strip's length. */
+  thresholdAlongNm: number;
+  toThresholdNm: number;
+  speedKts: number;
+};
+
 export type TrailPoint = { x: number; y: number; alt: number };
 
 /** Re-exported shape from lifecycle.ts, declared here to avoid a cycle. */
@@ -184,6 +203,8 @@ export type SimState = {
   live?: boolean;
   /** Aircraft on a runway in the latest picture. Live mode only. */
   surface?: SurfaceContact[];
+  /** Aircraft on short final to a runway in the latest picture. Live mode only. */
+  onFinal?: FinalContact[];
   /** Field elevation of the airport this state describes, feet. Live mode only. */
   fieldElevationFt?: number;
   /**

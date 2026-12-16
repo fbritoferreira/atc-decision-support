@@ -36,6 +36,7 @@ import {
   fetchLiveTrafficDetailed,
   phaseFromAlt,
   surfaceContactsOf,
+  finalContactsOf,
 } from "./live-adsb";
 import { heightAboveFieldFt, LANDED_HEIGHT_FT } from "./height-above-field";
 import { fetchAirportWeather } from "./live-weather";
@@ -5704,6 +5705,31 @@ describe("a runway occupied ahead of a takeoff roll at LaGuardia, from archived 
       fieldElevationFt: AIRPORTS.KLGA.elevationFt,
       surface: records.flatMap((r) => surfaceContactsOf(r, AIRPORTS.KLGA)),
     }).filter((a) => a.id.startsWith("rwy-occupied"));
+  // 23:19:04 on 6 May 2025: an arrival 1.42 NM from the threshold of 13 at
+  // 158 kt, 32 s out. It landed on an empty runway; the aircraft standing on
+  // it here is planted, since six archive days hold no such pair.
+  const delta = {
+    hex: "ab1122",
+    flight: "DAL2195",
+    lat: 40.794891,
+    lon: -73.904907,
+    alt_baro: 500,
+    gs: 157.6,
+    track: 121.8,
+  };
+  const committed = (
+    arrival: Parameters<typeof finalContactsOf>[0],
+    standing: Parameters<typeof surfaceContactsOf>[0],
+  ) =>
+    runAllRules({
+      ...byId("incident-lga-2025"),
+      sectorId: "KLGA TWR",
+      flights: [],
+      alerts: [],
+      fieldElevationFt: AIRPORTS.KLGA.elevationFt,
+      surface: surfaceContactsOf(standing, AIRPORTS.KLGA),
+      onFinal: finalContactsOf(arrival, AIRPORTS.KLGA),
+    }).filter((a) => a.id.startsWith("rwy-final"));
 
   it("raises one critical naming both aircraft, and none once any one of its conditions fails", () => {
     const [alert, ...rest] = occupied(republic, united);
@@ -5736,5 +5762,20 @@ describe("a runway occupied ahead of a takeoff roll at LaGuardia, from archived 
     ).toHaveLength(1);
     // An aircraft overflying the runway at 2,000 ft is not on it.
     expect(occupied({ ...republic, alt_baro: 2000 }, united)).toEqual([]);
+
+    // An arrival 32 s from the threshold with an aircraft stopped 3,740 ft past it.
+    const stopped = { ...united, gs: 0 };
+    expect(committed(delta, stopped)).toMatchObject([
+      { severity: "critical", runwayId: "13/31", flightIds: ["ab1122", "a43e5b"] },
+    ]);
+    // The aircraft ahead at 14 kt has landed and is leaving: 467 of these in six airport-days.
+    expect(committed(delta, united)).toEqual([]);
+    // The same arrival at 100 kt is 51 s out.
+    expect(committed({ ...delta, gs: 100 }, stopped)).toEqual([]);
+    // Level at 2,000 ft it is not landing, and a position eleven seconds old is not used.
+    expect(committed({ ...delta, alt_baro: 2000 }, stopped)).toEqual([]);
+    expect(committed({ ...delta, seen_pos: 11 }, stopped)).toEqual([]);
+    // Flying the other way along the centreline it is not on final to 13.
+    expect(committed({ ...delta, track: 301.8 }, stopped)).toEqual([]);
   });
 });
