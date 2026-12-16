@@ -1654,7 +1654,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "A business jet became disoriented in fog and crossed runway 36R while SAS 686 was rolling for takeoff. 118 fatalities.",
       aiWouldFlag:
-        "RUNWAY CONFLICT at critical — two aircraft on the active runway with a takeoff in progress, visibility 0.15 NM. The replay encodes one moment and does not show when the alert would first appear.",
+        "RUNWAY CONFLICT at critical — two aircraft on the active runway with a takeoff in progress, visibility 0.15 NM. Run from the minutes before, the alert first appears 22 s before the collision, when the Cessna reaches the runway.",
     },
   },
   {

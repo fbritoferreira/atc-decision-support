@@ -4,6 +4,16 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- The Linate 2001 replay runs the 2 min 40 s before the collision on
+  positions taken from the ANSV final report N. A/1/04
+  (`src/sim/replay-tracks.ts`). The runway alert is critical for the 22 s
+  from the Cessna reaching the runway to the collision. It also shows a gap
+  and says so on screen: the one-minute look-ahead gives an advisory from
+  62 s to 37 s out, then withdraws it, because it tests where an aircraft
+  will be in one minute and not the path to it. The Cessna's path before the
+  runway edge is assumed and labelled so.
+- A runway named with its higher number first (`36R/18L`) was labelled with
+  its ends reversed on the replay screen. Fixed.
 - Live mode raises a critical when an airborne arrival is under 40 s from a
   threshold and an aircraft on that runway is on the ground, under 3 kt,
   within 6,000 ft past it (`finalContactsOf` in `src/sim/live-adsb.ts`,

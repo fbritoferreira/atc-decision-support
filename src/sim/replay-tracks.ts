@@ -343,9 +343,135 @@ const LAX: ReplayTrack = {
   ],
 };
 
+// Milan Linate, 8 October 2001. Source: ANSV final report N. A/1/04 of
+// 20 January 2004, English edition, 196 pages; page numbers are the printed
+// ones. Times are UTC. Zero is the collision, 06:10:21 (pp. 6, 8).
+const LINATE_IMPACT = 6 * 3600 + 10 * 60 + 21;
+const utc = (h: number, m: number, s: number) => h * 3600 + m * 60 + s - LINATE_IMPACT;
+
+// Today's surveyed ends of what was runway 18L/36R and is now 17/35
+// (OurAirports, public domain, read 2026-12-15): 2,442 m apart, against the
+// report's 2,440 m (p. 31).
+const END_36R = { lat: 45.434307, lon: 9.278228 };
+const END_18L = { lat: 45.456215, lon: 9.275867 };
+const TAKEOFF_36R = 356;
+/** "at approximately 1.500 meters from RWY 36R threshold" (p. 27). */
+const LINATE_COLLISION_M = 1500;
+// The recorder puts nose-gear lift-off 37 s after the start of the take-off
+// run (p. 65) and the cockpit recorder hears the nose gear leave the ground
+// about 3 s before impact (p. 138), so the run began about 40 s before it.
+// From rest to the recorded 146 kt in 40 s at constant acceleration covers
+// 1,502 m, which agrees with the 1,500 m the report gives for the collision.
+const LINATE_ROLL_S = 40;
+// The Cessna was crossing the runway on a heading of 135 degrees, give or
+// take 10 (p. 6): 139 degrees off the take-off direction, so each metre of its
+// path is 0.755 m back towards the threshold and 0.656 m towards the east side.
+const CESSNA_HEADING = 135;
+const CESSNA_OFF_AXIS = ((CESSNA_HEADING - TAKEOFF_36R + 360) % 360) * (Math.PI / 180);
+/** Where the Cessna is `metres` of its own path before the collision point. */
+const cessnaBefore = (metres: number) => ({
+  along: LINATE_COLLISION_M - metres * Math.cos(CESSNA_OFF_AXIS),
+  offsetM: metres * Math.sin(CESSNA_OFF_AXIS),
+});
+// The runway is 60 m wide (p. 31), so its edge is 30 m from the centreline,
+// 45.7 m back along the Cessna's path. The report has it entering the runway
+// "at the same time" as a tower call timed 06:09:59 (p. 6), 22 s before the
+// collision: 2.1 m/s, about 4 kt.
+const CESSNA_EDGE_M = 30 / Math.sin(CESSNA_OFF_AXIS);
+const T_CESSNA_ENTERS = utc(6, 9, 59);
+const CESSNA_MS = CESSNA_EDGE_M / -T_CESSNA_ENTERS;
+const T_CESSNA_CONTINUES = utc(6, 9, 19);
+
+const LINATE: ReplayTrack = {
+  icao: "LIML",
+  arp: { lat: 45.445099, lon: 9.27674 },
+  runwayId: "36R/18L",
+  ends: { leLat: END_18L.lat, leLon: END_18L.lon, heLat: END_36R.lat, heLon: END_36R.lon },
+  caveats: [
+    "The MD-87 has two fixes from the report: the start of its take-off run and the collision. Between them it is placed by constant acceleration, which reproduces the recorded 146 kt at the reported 1,500 m to within 2 m.",
+    "The Cessna has one fix, the collision, and a heading there of 135 degrees give or take 10. The report says it entered the runway at the same time as a tower call timed 22 s earlier. Everything before that is drawn by carrying the same 4 kt back along a straight line to the moment it was told to continue, 62 s before the collision. The report gives no taxi speed and does not say whether it stopped.",
+    "The Cessna is not drawn before that moment. Its two position reports name a marking, S4, that was on no chart, and the report gives no distance for it.",
+    "The MD-87 is shown holding short 90 m east of the centreline, the side today's parallel taxiway is on, when it was cleared to line up, and lined up 30 s later. Both are assumed: the report gives the clearance time, and the recorder says only that it lined up and stopped.",
+    "The report gives two times for the take-off clearance: 06:09:28 in its narrative and 06:09:24 from the cockpit recorder, which also puts the collision 57 s after it. The narrative time is used.",
+    "Visibility along the runway was 175 to 225 m. Taxiways, aprons and buildings are today's, from OpenStreetMap, not the 2001 layout; the taxiway the Cessna used has been rebuilt.",
+    "The runway alert reads where the aircraft are. It is critical for the 22 s from the Cessna reaching the runway to the collision, because the MD-87 is by then rolling above 40 kt. Before that, from 62 s to 37 s out, the one-minute look-ahead gives an advisory that the Cessna will be on the runway with the MD-87 standing. It is withdrawn 36 s out, when the Cessna carried forward a minute at 4 kt comes out more than 100 ft past the centreline on the far side, and nothing is shown for the next 14 s. The look-ahead also carries the MD-87 forward at the speed it has now, 15 kt at that moment, not the speed it is accelerating to. Both figures rest on where the Cessna is drawn, which is one sentence of the report and an assumed speed.",
+  ],
+  flights: {
+    "sas-686": [
+      {
+        t: utc(6, 7, 41),
+        along: 0,
+        offsetM: -90,
+        headingDeg: TAKEOFF_36R - 90,
+        to: "linear",
+        source: "p. 127: cleared to line up on runway 36R at 06:07:41",
+        assumed: "holding short 90 m east of the centreline, the side today's parallel taxiway is on, at that moment; the report gives neither",
+      },
+      {
+        t: utc(6, 7, 41) + 30,
+        along: 0,
+        headingDeg: TAKEOFF_36R,
+        to: "linear",
+        source: "p. 65: taxied into the runway, lined up and stopped",
+        assumed: "lined up 30 s after the clearance, at the threshold; the report does not time or place it",
+      },
+      {
+        t: -LINATE_ROLL_S,
+        along: 0,
+        headingDeg: TAKEOFF_36R,
+        to: "accelerate-from-rest",
+        source: "p. 65: nose gear lifts off 37 s after the start of the take-off run; p. 138: about 3 s before impact",
+      },
+      {
+        t: 0,
+        along: LINATE_COLLISION_M,
+        headingDeg: TAKEOFF_36R,
+        source: "p. 27: collision point about 1,500 m from the runway 36R threshold; p. 8: 146 kt",
+      },
+    ],
+    "d-ievx": [
+      {
+        t: T_CESSNA_CONTINUES,
+        ...cessnaBefore(CESSNA_EDGE_M + CESSNA_MS * (T_CESSNA_ENTERS - T_CESSNA_CONTINUES)),
+        headingDeg: CESSNA_HEADING,
+        to: "linear",
+        source: "p. 5: told to continue its taxi at 06:09:19",
+        assumed: "position carried back from the runway edge at 4 kt on a straight line; the report fixes none",
+      },
+      {
+        t: T_CESSNA_ENTERS,
+        ...cessnaBefore(CESSNA_EDGE_M),
+        headingDeg: CESSNA_HEADING,
+        to: "linear",
+        source: "p. 6: entered the runway at the same time as a tower call at 06:09:59",
+        assumed: "at the runway edge at that second; the report says 'at the same time'",
+      },
+      {
+        t: 0,
+        ...cessnaBefore(0),
+        headingDeg: CESSNA_HEADING,
+        source: "pp. 6, 27: crossing the runway on a heading of 135 degrees, on the centreline 1,500 m from the threshold",
+      },
+    ],
+  },
+  events: [
+    { t: utc(6, 7, 41), who: "Tower", text: "Clears Scandinavian 686 to line up on 36R.", source: "p. 127" },
+    { t: utc(6, 8, 23), who: "Cessna", text: "Reports approaching Sierra 4, a marking on no chart. It is on taxiway R6, not R5 as cleared.", source: "p. 4" },
+    { t: utc(6, 8, 36), who: "Ground", text: "Tells the Cessna to maintain the stop bar.", source: "p. 4" },
+    { t: utc(6, 9, 19), who: "Ground", text: "Tells the Cessna to continue on the main apron and follow the Alpha line.", source: "p. 5" },
+    { t: utc(6, 9, 28), who: "Tower", text: "Clears Scandinavian 686 for take-off on 36.", source: "pp. 5-6" },
+    { t: utc(6, 9, 37), who: "SAS", text: "Reports rolling.", source: "p. 78" },
+    { t: -LINATE_ROLL_S, who: "SAS", text: "Take-off run begins.", source: "pp. 65, 138" },
+    { t: T_CESSNA_ENTERS, who: "Cessna", text: "Enters the runway. The tower is reading visibility to another flight: 225, 200 and 175 m.", source: "p. 6" },
+    { t: -3, who: "SAS", text: "Nose gear leaves the ground.", source: "p. 138" },
+    { t: 0, who: "Both", text: "The aircraft collide.", source: "pp. 6, 8" },
+  ],
+};
+
 export const REPLAY_TRACKS: Partial<Record<ScenarioId, ReplayTrack>> = {
   "incident-tenerife-1977": TENERIFE,
   "incident-lax-1991": LAX,
+  "incident-linate-2001": LINATE,
 };
 
 /**

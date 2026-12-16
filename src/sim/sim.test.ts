@@ -132,12 +132,15 @@ describe("historical incident corpus (Section 6.3)", () => {
     // at the other. And at Los Angeles in 1991: nothing while the departure
     // holds short, a warning once it is on the runway under an arrival,
     // critical when the arrival is too close for the runway to be cleared.
-    const tierAt = (id: "incident-tenerife-1977" | "incident-lax-1991", t: number) => {
+    const tierAt = (id: "incident-tenerife-1977" | "incident-lax-1991" | "incident-linate-2001", t: number) => {
       const state = trackedState(REPLAY_TRACKS[id]!, byId(id), t);
       return runAllRules(state).find((a) => a.category === "runway-conflict")?.severity;
     };
     expect([-400, -200, -20, 0].map((t) => tierAt("incident-tenerife-1977", t))).toEqual([undefined, "warning", "critical", "critical"]);
     expect([-140, -90, -40, 0].map((t) => tierAt("incident-lax-1991", t))).toEqual([undefined, "warning", "critical", "critical"]);
+    // And at Linate: nothing while the Cessna is still on the taxiway, with
+    // the MD-87 standing or rolling, and critical once it is on the runway.
+    expect([-100, -30, -20, 0].map((t) => tierAt("incident-linate-2001", t))).toEqual([undefined, undefined, "critical", "critical"]);
   });
 
   it("Avianca 052 raises a fuel hold", () => {

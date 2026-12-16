@@ -142,6 +142,11 @@ const lanesOf = (frames: SimState[], last: number, callsign: Map<string, string>
   return [...lanes.values()];
 };
 
+const namesLowerEndFirst = (runwayId: string) => {
+  const [first, second] = runwayId.split("/").map((n) => Number.parseInt(n, 10));
+  return second !== undefined && first < second;
+};
+
 /** A mark wherever a lane's alert is raised, ends or changes tier. */
 const marksOf = (lanes: Lane[], last: number) => {
   const marks: Mark[] = [];
@@ -220,10 +225,12 @@ const buildReplay = (scenario: Scenario): View => {
       ? {
           center: track.arp,
           mapIcao: track.icao,
-          // A strip named by one end is labelled at the end the track
-          // measures from; the scope labels the first of the two it is given.
+          // The scope labels the first of the two ends it is given with the
+          // first name. A track's first end is the lower-numbered one, so a
+          // strip named by one end, or with the higher number first as
+          // Linate's 36R/18L is, has its ends exchanged to match its name.
           runwayEnds: {
-            [track.runwayId]: track.runwayId.includes("/")
+            [track.runwayId]: namesLowerEndFirst(track.runwayId)
               ? track.ends
               : { leLat: track.ends.heLat, leLon: track.ends.heLon, heLat: track.ends.leLat, heLon: track.ends.leLon },
           },
