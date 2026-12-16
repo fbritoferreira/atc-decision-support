@@ -2,13 +2,17 @@ import { Link } from "@tanstack/react-router";
 
 type Props = {
   /** What the picture below is made of, said plainly. */
-  mode: "simulation" | "live";
+  mode: "simulation" | "live" | "recorded";
 };
 
 const MODE: Record<Props["mode"], { tag: string; text: string }> = {
   simulation: {
     tag: "Simulation",
     text: "Scripted traffic, not a live airport.",
+  },
+  recorded: {
+    tag: "Recorded ADS-B",
+    text: "Archived public broadcast data from a past event, incomplete.",
   },
   live: {
     tag: "Live ADS-B",

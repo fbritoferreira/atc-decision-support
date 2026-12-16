@@ -2,7 +2,7 @@
 // OpenStreetMap and writes one small file per airport under
 // public/airport-maps. Run by hand when the registry gains an airport:
 //
-//   ./node_modules/.bin/tsx scripts/fetch-airport-maps.mjs [ICAO ...]
+//   ./node_modules/.bin/tsx scripts/fetch-airport-maps.mjs [ICAO ...] [ICAO:lat,lon ...]
 //
 // Only shapes are kept (taxiway centrelines, apron and terminal outlines),
 // already projected to nautical miles east and south of the airport reference
@@ -24,8 +24,17 @@ const ENDPOINTS = [
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ];
 
-for (const apt of Object.values(AIRPORTS)) {
-  if (only.length && !only.includes(apt.icao)) continue;
+// A field outside the registry (a replay site) is given as ICAO:lat,lon.
+const extra = only
+  .filter((a) => a.includes(":"))
+  .map((a) => {
+    const [icao, ll] = a.split(":");
+    const [lat, lon] = ll.split(",").map(Number);
+    return { icao, arp: { lat, lon } };
+  });
+
+for (const apt of [...Object.values(AIRPORTS), ...extra]) {
+  if (only.length && !only.includes(apt.icao) && !extra.includes(apt)) continue;
   const query = `[out:json][timeout:90];way[aeroway~"^(${KINDS.join("|")})$"](around:${RADIUS_M},${apt.arp.lat},${apt.arp.lon});out geom;`;
   // The public Overpass servers shed load with 502s, 504s and, under a rate
   // limit, a 200 carrying an XML error page; try each in turn, twice.

@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import { devtools } from "@tanstack/devtools-vite";
 import { AIRPORTS } from "./src/sim/airports";
 import { SCENARIOS } from "./src/sim/scenarios";
+import { RECORDED_REPLAYS } from "./src/sim/recorded-replays";
 
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 
@@ -36,6 +37,10 @@ const config = defineConfig({
         // others are reached from a menu, which the crawler cannot follow.
         ...SCENARIOS.filter((s) => s.incident && s.id.startsWith("incident-")).map((s) => ({
           path: `/replay/${s.id}`,
+          prerender: { enabled: true },
+        })),
+        ...RECORDED_REPLAYS.map((r) => ({
+          path: `/replay/${r.id}`,
           prerender: { enabled: true },
         })),
       ],

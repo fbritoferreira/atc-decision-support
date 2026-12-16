@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { AlertsSidebar } from "#/components/AlertsSidebar";
 import { FlightStrips } from "#/components/FlightStrips";
@@ -84,7 +84,16 @@ function Dashboard() {
     );
   };
 
+  const navigate = useNavigate();
   const loadScenario = (id: ScenarioId) => {
+    // A documented accident has a screen of its own, with a timeline. The
+    // menu used to load it here in place, frozen at one instant, while the
+    // list beside it opened the replay: the same name led to two different
+    // pictures depending on where it was clicked.
+    if (id.startsWith("incident-")) {
+      navigate({ to: "/replay/$id", params: { id } });
+      return;
+    }
     setScenario(id);
     setSelected([]);
     setHovered([]);

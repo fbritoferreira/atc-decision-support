@@ -3,7 +3,7 @@ import type { Alert, AlertSeverity, Flight, Runway, SimState, TrailPoint, Weathe
 import { Cloud, CloudRain, CloudSnow, Zap } from "lucide-react";
 import { FlightDetailCard } from "./FlightDetailCard";
 import { latLonToLocalNm } from "#/sim/airports";
-import { RUNWAY_ENDS } from "#/sim/runway-ends-data";
+import { RUNWAY_ENDS, type RunwayEnds } from "#/sim/runway-ends-data";
 
 type Props = {
   state: SimState;
@@ -20,6 +20,19 @@ type Props = {
   center?: { lat: number; lon: number };
   /** A real airport: draw its ground layout and its runways at their surveyed positions. */
   mapIcao?: string;
+  /**
+   * Runway end coordinates for a field outside the registry, keyed by runway
+   * id. A replay of an accident at an airport the live display does not cover
+   * passes its own.
+   */
+  runwayEnds?: Record<string, RunwayEnds>;
+  /**
+   * A recording of a past day. Today's rain radar does not belong on it; the
+   * archived scan for that time does, as a square image centred on the field.
+   */
+  archivedRadar?: { url: string; halfNm: number; label: string };
+  /** The range the picture opens at, when the default fit would hide the event. */
+  openRangeNm?: number;
 };
 
 // Precipitation comes from NOAA's nowCOAST map service: the Multi-Radar
@@ -77,9 +90,9 @@ type DatablockColor = {
 
 const RAD = Math.PI / 180;
 const DEFAULT_RANGE_NM = 25;
-const MIN_RANGE = 3;
+const MIN_RANGE = 1.5;
 const MAX_RANGE = 80;
-const RANGE_STEPS = [3, 5, 10, 15, 25, 40, 60, 80];
+const RANGE_STEPS = [1.5, 3, 5, 10, 15, 25, 40, 60, 80];
 const SCOPE_BUTTON =
   "min-w-[30px] rounded-sm border border-[var(--color-line)] px-1.5 py-0.5 text-[var(--color-text-dim)] hover:text-[var(--color-text)]";
 
@@ -174,6 +187,7 @@ const displayScale = (): number =>
   ) || 1;
 
 const ringStepFor = (rangeNm: number): number => {
+  if (rangeNm <= 2) return 0.5;
   if (rangeNm <= 6) return 1;
   if (rangeNm <= 15) return 2;
   if (rangeNm <= 30) return 5;
@@ -728,7 +742,7 @@ const drawWeatherLayer = (
 
 };
 
-export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center, mapIcao }: Props) {
+export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center, mapIcao, runwayEnds, archivedRadar, openRangeNm }: Props) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const ref = useRef<HTMLCanvasElement | null>(null);
   const hitboxesRef = useRef<FlightHitbox[]>([]);
@@ -736,13 +750,16 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
   // Refit when a different replay is loaded, not on every tick: the range is
   // the controller's to set once the picture is up.
   useEffect(() => {
-    if (fitKey !== undefined) setRangeNm(fitRangeNm(state.flights));
+    // A replay on a real runway is a ground picture: open on the airfield.
+    if (fitKey !== undefined) setRangeNm(openRangeNm ?? (runwayEnds ? MIN_RANGE : fitRangeNm(state.flights)));
     // Keyed on the replay alone, on purpose.
   }, [fitKey]);
   const [weatherOn, setWeatherOn] = useState(false);
-  const canShowPrecip = center !== undefined && inConus(center);
-  const [precipOn, setPrecipOn] = useState(false);
-  const halfNm = precipHalfNm(rangeNm);
+  // Today's rain has no place on a replay of another day.
+  const canShowPrecip = Boolean(state.live) && center !== undefined && inConus(center);
+  // On a recording the archived scan is part of the picture, so it starts on.
+  const [precipOn, setPrecipOn] = useState(Boolean(archivedRadar));
+  const halfNm = archivedRadar?.halfNm ?? precipHalfNm(rangeNm);
   // The image, when it was fetched, and whether the last fetch failed. Kept in
   // state so a new image redraws the scope.
   const [precip, setPrecip] = useState<{ img: HTMLImageElement; at: Date; halfNm: number } | "failed" | null>(null);
@@ -758,16 +775,17 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
       img.onload = () => live && setPrecip({ img, at: new Date(), halfNm });
       img.onerror = () => live && setPrecip("failed");
       // The timestamp defeats the two-minute cache so a refresh is a new image.
-      img.src = `${PRECIP_URL}&bbox=${precipBbox(center, halfNm)}&_=${Date.now()}`;
+      img.src = archivedRadar?.url ?? `${PRECIP_URL}&bbox=${precipBbox(center, halfNm)}&_=${Date.now()}`;
     };
     load();
-    const id = setInterval(load, PRECIP_REFRESH_MS);
+    // An archived scan does not change.
+    const id = archivedRadar ? undefined : setInterval(load, PRECIP_REFRESH_MS);
     return () => {
       live = false;
       clearInterval(id);
     };
     // Keyed on the coordinates, not the object, which is new on every render.
-  }, [precipOn, canShowPrecip, center?.lat, center?.lon, halfNm]);
+  }, [precipOn, canShowPrecip, center?.lat, center?.lon, halfNm, archivedRadar?.url]);
   const [selected, setSelected] = useState<{ flight: Flight; pos: { x: number; y: number } } | null>(null);
   const [flashOn, setFlashOn] = useState(false);
   // The whole display is magnified to fit the window: designed at 1600 by
@@ -860,13 +878,42 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
     const takenLabels = [{ x: cx + 14, y: cy - 6 }];
     const tiers = alertTiers(state.alerts);
     if (ground) drawGround(ctx, cx, cy, pxPerNm, ground);
-    const surveyed = mapIcao && center ? RUNWAY_ENDS[mapIcao] : undefined;
+    const surveyed = runwayEnds ?? (mapIcao && center ? RUNWAY_ENDS[mapIcao] : undefined);
     state.runways.forEach((rwy, i) => {
       const e = surveyed?.[rwy.id];
       const ends = e && center
         ? { a: latLonToLocalNm(e.leLat, e.leLon, center), b: latLonToLocalNm(e.heLat, e.heLon, center) }
         : undefined;
       drawRunway(ctx, cx, cy, pxPerNm, rwy, i, state.runways.length, tiers.runways.get(rwy.id), takenLabels, ends);
+      // Aircraft on this runway that the feed reports on the ground. They are
+      // not flights with a phase and a data block, so they get a small mark
+      // where they are along the strip, and a callsign once the range is
+      // close enough to read one.
+      if (!ends) return;
+      const len = Math.hypot(ends.b.x - ends.a.x, ends.b.y - ends.a.y);
+      for (const c of state.surface ?? []) {
+        if (c.runwayId !== rwy.id || state.flights.some((f) => f.id === c.id)) continue;
+        const k = c.alongNm / len;
+        const x = cx + (ends.a.x + (ends.b.x - ends.a.x) * k) * pxPerNm;
+        const y = cy + (ends.a.y + (ends.b.y - ends.a.y) * k) * pxPerNm;
+        const tier = tiers.flights.get(c.id);
+        const ink = tier ? TIER_COLOR[tier] : NEUTRAL.stroke;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = tier ? ink : "#000";
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(-4, -4, 8, 8);
+        ctx.strokeRect(-4, -4, 8, 8);
+        ctx.restore();
+        if (rangeNm <= 5) {
+          ctx.font = "bold 13px 'B612 Mono', monospace";
+          ctx.fillStyle = ink;
+          ctx.textAlign = "left";
+          ctx.fillText(`${c.callsign} ${Math.round(c.speedKts)}`, x + 10, y - 8);
+        }
+      }
     });
 
     const arrivals = state.flights.filter((f) => f.type === "arrival");
@@ -1094,7 +1141,7 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
               plate covered. A category the report did not state is marked,
               so an invented value is never shown like a measured one. A live
               screen already carries this on the line under the scope. */}
-          {weatherOn && !center && (
+          {weatherOn && !state.live && (
             <span className="px-1 font-mono text-[12px] text-[var(--color-text)]">
               vis {state.weather.visibilityNm} NM, ceiling{" "}
               {state.weather.ceilingFt >= 12000 ? "none" : `${state.weather.ceilingFt} ft`},{" "}
@@ -1108,7 +1155,7 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
               type="button"
               aria-pressed={precipOn}
               onClick={() => setPrecipOn((v) => !v)}
-              title="Show or hide observed precipitation from NOAA weather radar"
+              title="Show or hide observed precipitation from weather radar"
               className={`${SCOPE_BUTTON} flex items-center gap-1 aria-pressed:border-[var(--color-text)] aria-pressed:text-[var(--color-text)]`}
             >
               <CloudRain size={12} />
@@ -1118,8 +1165,8 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
           {precipOn && precip && (
             <span className="px-1 text-[11px] whitespace-nowrap text-[var(--color-text-dim)]">
               {precip === "failed"
-                ? "NOAA radar image unavailable"
-                : `NOAA radar, ${precip.at.toISOString().slice(11, 16)}Z`}
+                ? "Radar image unavailable"
+                : (archivedRadar?.label ?? `NOAA radar, ${precip.at.toISOString().slice(11, 16)}Z`)}
             </span>
           )}
           {ground && (

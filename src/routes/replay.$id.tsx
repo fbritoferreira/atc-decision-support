@@ -6,6 +6,10 @@ import { RadarMap } from "#/components/RadarMap";
 import { tick } from "#/sim/engine";
 import { runPredictiveRules } from "#/sim/predict";
 import { SCENARIOS, type Scenario } from "#/sim/scenarios";
+import { AIRPORTS, latLonToLocalNm } from "#/sim/airports";
+import { RECORDED_REPLAYS, type RecordedReplay } from "#/sim/recorded-replays";
+import { REPLAY_TRACKS, trackAt, trackSpan } from "#/sim/replay-tracks";
+import type { RunwayEnds } from "#/sim/runway-ends-data";
 import type { Alert, AlertSeverity, SimState, TrailPoint } from "#/sim/types";
 import { seo } from "#/lib/seo";
 
@@ -13,6 +17,14 @@ export const Route = createFileRoute("/replay/$id")({
   component: ReplayPage,
   head: ({ params }) => {
     const scenario = REPLAYS.find((s) => s.id === params.id);
+    const rec = RECORDED_REPLAYS.find((r) => r.id === params.id);
+    if (rec) {
+      return seo({
+        path: `/replay/${rec.id}`,
+        title: `${rec.place}, ${rec.year}: replay from recorded ADS-B`,
+        description: `${rec.summary} Recorded public ADS-B positions replayed through the conflict-detection stack.`,
+      });
+    }
     if (!scenario?.incident) {
       return seo({
         path: `/replay/${params.id}`,
@@ -53,45 +65,71 @@ const TIER_WORD: Record<AlertSeverity, string> = {
 };
 const RANK: Record<AlertSeverity, number> = { info: 0, advisory: 1, warning: 2, critical: 3 };
 
-const clock = (frame: number) => {
-  const s = Math.floor(frame * STEP_S);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+/** Seconds from the encoded moment as a clock: "2:05" after it, "−2:05" before. */
+const clockAt = (sec: number) => {
+  const s = Math.abs(Math.round(sec));
+  return `${sec < -0.5 ? "−" : ""}${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
 /** One alert followed across frames. The detectors mint a new id each run, so identity is what the alert is about. */
+// A weather alert names whoever is on the field at the time, and a stacking
+// alert whoever is in the queue. Each is one condition, so it keeps one row
+// as aircraft come and go.
 const laneKey = (a: Alert) =>
-  `${a.category}|${a.runwayId ?? ""}|${[...a.flightIds].sort().join(",")}`;
+  a.category === "weather-shift"
+    ? a.category
+    : a.category === "cascading-delay"
+      ? `${a.category}|${a.runwayId ?? ""}`
+      : `${a.category}|${a.runwayId ?? ""}|${[...a.flightIds].sort().join(",")}`;
 
 type Lane = { key: string; label: string; cells: (Alert | undefined)[] };
-type Mark = { frame: number; tier: AlertSeverity; head: string; body: string };
+type Mark = { frame: number; tier: AlertSeverity | "event"; head: string; body: string };
 
-/**
- * Runs the scenario forward from its encoded moment and records every frame:
- * the same engine and the same detectors the scenario screen uses, sampled
- * every five seconds. Nothing here is authored; the timeline below is drawn
- * from what this returns.
- */
-const buildReplay = (scenario: Scenario) => {
-  let st: SimState = { ...scenario.build(), speed: 1, trails: {} };
-  const callsign = new Map(st.flights.map((f) => [f.id, f.callsign]));
-  const frames: SimState[] = [];
+/** Everything the screen draws, whichever kind of replay it came from. */
+type View = {
+  id: string;
+  mode: "simulation" | "recorded";
+  title: string;
+  blurb: string;
+  caveats?: string[];
+  /** The line beside the transport controls: what zero is. */
+  note: string;
+  frames: SimState[];
+  lanes: Lane[];
+  /** Alert rows left off the timeline, on traffic the event is not about. */
+  moreLanes: number;
+  marks: Mark[];
+  last: number;
+  startFrame: number;
+  radar: { center?: { lat: number; lon: number }; mapIcao?: string; runwayEnds?: Record<string, RunwayEnds>; archivedRadar?: { url: string; halfNm: number; label: string }; openRangeNm?: number };
+  post?: string;
+};
+
+/** The trail each aircraft has flown over the last minute of frames. */
+const trailsAt = (frames: { flights: SimState["flights"] }[], i: number) => {
+  const trails: Record<string, TrailPoint[]> = {};
+  for (const f of frames[i].flights) {
+    trails[f.id] = frames
+      .slice(Math.max(0, i - TRAIL_FRAMES), i + 1)
+      .flatMap((fr) => fr.flights.filter((g) => g.id === f.id))
+      .map((g) => ({ x: g.positionNm.x, y: g.positionNm.y, alt: g.altitudeFt }));
+  }
+  return trails;
+};
+
+/** One lane per alert followed across the frames. */
+const lanesOf = (frames: SimState[], last: number, callsign: Map<string, string>) => {
   const lanes = new Map<string, Lane>();
-  let lastAlertFrame = 0;
-  for (let i = 0; i <= MAX_FRAMES; i++) {
-    const alerts = runPredictiveRules(st);
-    const trails: Record<string, TrailPoint[]> = {};
-    for (const f of st.flights) {
-      trails[f.id] = frames
-        .slice(-TRAIL_FRAMES)
-        .flatMap((fr) => fr.flights.filter((g) => g.id === f.id))
-        .map((g) => ({ x: g.positionNm.x, y: g.positionNm.y, alt: g.altitudeFt }));
-      trails[f.id].push({ x: f.positionNm.x, y: f.positionNm.y, alt: f.altitudeFt });
-    }
-    frames.push({ ...st, alerts, trails, speed: 0 });
-    for (const a of alerts) {
+  for (let i = 0; i <= last; i++) {
+    for (const a of frames[i].alerts) {
       const key = laneKey(a);
       if (!lanes.has(key)) {
-        const who = a.flightIds.map((id) => callsign.get(id) ?? id).join(" / ");
+        const who =
+          a.category === "weather-shift"
+            ? ""
+            : a.category === "cascading-delay"
+              ? (a.runwayId ?? "")
+              : a.flightIds.map((id) => callsign.get(id) ?? id).join(" / ");
         lanes.set(key, {
           key,
           label: `${a.category.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())}${who ? `, ${who}` : ""}`,
@@ -99,14 +137,15 @@ const buildReplay = (scenario: Scenario) => {
         });
       }
       (lanes.get(key) as Lane).cells[i] = a;
-      lastAlertFrame = i;
     }
-    st = tick(st, STEP_S / 60);
   }
-  // Long enough to see every alert end, never shorter than two minutes.
-  const last = Math.min(MAX_FRAMES, Math.max(24, lastAlertFrame + 6));
+  return [...lanes.values()];
+};
+
+/** A mark wherever a lane's alert is raised, ends or changes tier. */
+const marksOf = (lanes: Lane[], last: number) => {
   const marks: Mark[] = [];
-  for (const lane of lanes.values()) {
+  for (const lane of lanes) {
     const name = lane.label.split(",")[0];
     for (let i = 0; i <= last; i++) {
       const now = lane.cells[i];
@@ -121,12 +160,133 @@ const buildReplay = (scenario: Scenario) => {
       }
     }
   }
-  return { frames, lanes: [...lanes.values()], marks, last };
+  return marks;
+};
+
+/**
+ * Runs the scenario forward from its encoded moment and records every frame:
+ * the same engine and the same detectors the scenario screen uses, sampled
+ * every five seconds. Nothing here is authored; the timeline below is drawn
+ * from what this returns.
+ */
+const buildReplay = (scenario: Scenario): View => {
+  const track = REPLAY_TRACKS[scenario.id];
+  const base = scenario.build();
+  // With a lead-up track the replay runs from the track's first fix to the
+  // encoded moment, on a five-second grid that ends exactly on it. Each frame
+  // is the scenario's own flights with the track's position, heading and
+  // speed substituted; an aircraft is absent until its first fix.
+  const span = track ? trackSpan(track) : undefined;
+  const startFrame = span ? Math.ceil(span.start / STEP_S) : 0;
+  const tracked = (frameNo: number): SimState => {
+    if (!track) return base;
+    const t = (startFrame + frameNo) * STEP_S;
+    return {
+      ...base,
+      flights: base.flights.flatMap((f) => {
+        const at = trackAt(track, f.id, t);
+        if (!at) return [];
+        return [{ ...f, positionNm: latLonToLocalNm(at.lat, at.lon, track.arp), headingDeg: at.headingDeg, speedKts: Math.round(at.speedKts) }];
+      }),
+    };
+  };
+  let st: SimState = { ...(track ? tracked(0) : base), speed: 1, trails: {} };
+  const callsign = new Map(base.flights.map((f) => [f.id, f.callsign]));
+  const frames: SimState[] = [];
+  let lastAlertFrame = 0;
+  const frameCount = track ? -startFrame : MAX_FRAMES;
+  for (let i = 0; i <= frameCount; i++) {
+    const alerts = runPredictiveRules(st);
+    if (alerts.length) lastAlertFrame = i;
+    frames.push({ ...st, alerts, trails: {}, speed: 0 });
+    frames[i].trails = trailsAt(frames, i);
+    st = track ? { ...tracked(i + 1), speed: 1, trails: {} } : tick(st, STEP_S / 60);
+  }
+  // Long enough to see every alert end, never shorter than two minutes.
+  const last = track ? frameCount : Math.min(MAX_FRAMES, Math.max(24, lastAlertFrame + 6));
+  const lanes = lanesOf(frames, last, callsign);
+  const marks = marksOf(lanes, last);
+  // What was said and done, from the report, as marks of their own.
+  for (const e of track?.events ?? []) {
+    const frame = Math.round(e.t / STEP_S) - startFrame;
+    if (frame >= 0 && frame <= last) marks.push({ frame, tier: "event", head: e.who, body: `${e.text} (${e.source})` });
+  }
+  return {
+    id: scenario.id,
+    mode: "simulation",
+    title: `${placeOf(scenario)}, ${scenario.incident?.year}`,
+    blurb: `${scenario.incident?.summary} Simulated reconstruction from ${scenario.incident?.report}.`,
+    caveats: track?.caveats,
+    note: track
+      ? "Zero is the collision. Diamonds on the top row are what was said and done, from the accident report."
+      : "Time runs from the moment the reconstruction encodes. It does not show what led up to it.",
+    frames,
+    lanes,
+    moreLanes: 0,
+    marks,
+    last,
+    startFrame,
+    radar: track ? { center: track.arp, mapIcao: track.icao, runwayEnds: { [track.runwayId]: track.ends } } : {},
+  };
+};
+
+/** What `scripts/replay-archive.mjs --screen` writes. */
+type RecordedFile = {
+  step: number;
+  base: Omit<SimState, "flights" | "alerts" | "trails">;
+  frames: { flights: SimState["flights"]; alerts: Alert[]; surface?: SimState["surface"] }[];
+};
+
+const MAX_LANES = 8;
+
+/** Turns a recorded file into the same view. The frames are drawn as written. */
+const buildRecorded = (rec: RecordedReplay, file: RecordedFile): View => {
+  const frames: SimState[] = file.frames.map((fr, i) => ({
+    ...file.base,
+    flights: fr.flights,
+    alerts: fr.alerts,
+    surface: fr.surface,
+    trails: trailsAt(file.frames, i),
+    speed: 0,
+  }));
+  const last = frames.length - 1;
+  const callsign = new Map(
+    frames.flatMap((fr) => [...fr.flights, ...(fr.surface ?? [])].map((f) => [f.id, f.callsign] as const)),
+  );
+  const lanes = lanesOf(frames, last, callsign);
+  // The event's own aircraft first; a busy airport raises alerts on others too.
+  const about = (l: Lane) => (rec.focus.some((id) => l.key.includes(id)) ? 0 : 1);
+  const shown = [...lanes].sort((a, b) => about(a) - about(b)).slice(0, MAX_LANES);
+  return {
+    id: rec.id,
+    mode: "recorded",
+    title: `${rec.place}, ${rec.year}`,
+    blurb: `${rec.summary} Recorded ADS-B positions, replayed through the software.`,
+    caveats: rec.caveats,
+    note: rec.zeroLabel,
+    frames,
+    lanes: shown,
+    moreLanes: lanes.length - shown.length,
+    marks: marksOf(shown, last),
+    last,
+    startFrame: -Math.round(rec.zeroS / file.step),
+    radar: { center: AIRPORTS[rec.icao]?.arp, mapIcao: rec.icao,
+      archivedRadar: {
+        url: `/replays/${rec.id.replace("recorded-", "")}-radar.png`,
+        halfNm: 40,
+        label: `NEXRAD via Iowa State, ${rec.radarAt}Z${rec.radarNote ? `, ${rec.radarNote}` : ""}`,
+      },
+      openRangeNm: rec.rangeNm,
+    },
+    post: rec.post,
+  };
 };
 
 function ReplayPage() {
   const { id } = Route.useParams();
   const scenario = REPLAYS.find((s) => s.id === id);
+  const rec = RECORDED_REPLAYS.find((r) => r.id === id);
+  if (rec) return <Recorded key={rec.id} rec={rec} />;
   if (!scenario) {
     return (
       <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-[var(--color-bg)] text-[var(--color-text)]">
@@ -137,12 +297,44 @@ function ReplayPage() {
       </div>
     );
   }
-  return <Replay key={scenario.id} scenario={scenario} />;
+  return <Scripted key={scenario.id} scenario={scenario} />;
 }
 
-function Replay({ scenario }: { scenario: Scenario }) {
+function Scripted({ scenario }: { scenario: Scenario }) {
+  const view = useMemo(() => buildReplay(scenario), [scenario]);
+  return <Replay view={view} />;
+}
+
+function Recorded({ rec }: { rec: RecordedReplay }) {
+  const [file, setFile] = useState<RecordedFile | "failed" | null>(null);
+  useEffect(() => {
+    let on = true;
+    fetch(`/replays/${rec.id.replace("recorded-", "")}.json`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d: RecordedFile) => on && setFile(d))
+      .catch(() => on && setFile("failed"));
+    return () => {
+      on = false;
+    };
+  }, [rec.id]);
+  const view = useMemo(() => (file && file !== "failed" ? buildRecorded(rec, file) : null), [rec, file]);
+  if (!view) {
+    return (
+      <div className="flex h-screen w-screen flex-col items-center justify-center gap-4 bg-[var(--color-bg)] text-[var(--color-text)]">
+        <p className="m-0">{file === "failed" ? "The recording did not load. Reload to try again." : "Loading the recording"}</p>
+        <Link to="/" className="underline underline-offset-4">
+          Back to the display
+        </Link>
+      </div>
+    );
+  }
+  return <Replay view={view} />;
+}
+
+function Replay({ view }: { view: View }) {
   const navigate = useNavigate();
-  const { frames, lanes, marks, last } = useMemo(() => buildReplay(scenario), [scenario]);
+  const { frames, lanes, marks, last, startFrame } = view;
+  const clock = (frame: number) => clockAt((startFrame + frame) * STEP_S);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState(1);
@@ -150,7 +342,6 @@ function Replay({ scenario }: { scenario: Scenario }) {
   const [tip, setTip] = useState<Mark | null>(null);
   const frame = Math.min(last, Math.floor(t));
   const state = frames[frame];
-  const incident = scenario.incident;
 
   useEffect(() => {
     if (!playing) return;
@@ -168,41 +359,79 @@ function Replay({ scenario }: { scenario: Scenario }) {
   }, [playing, rate, last]);
 
   const pct = (f: number) => `${(f / last) * 100}%`;
-  const minutes = Array.from({ length: Math.floor((last * STEP_S) / 60) + 1 }, (_, k) => k);
+  // A label at each whole minute of the replay's own clock.
+  const minutes = Array.from({ length: last + 1 }, (_, f) => f).filter(
+    (f) => ((startFrame + f) * STEP_S) % 60 === 0,
+  );
 
   return (
     <div className="tower-display flex min-h-screen w-full flex-col bg-[var(--color-bg)] text-[var(--color-text)]">
-      <GuideStrip mode="simulation" />
+      <GuideStrip mode={view.mode} />
 
       <div className="relative flex flex-col lg:min-h-0 lg:flex-1">
         <header className="panel px-4 py-3 lg:absolute lg:top-3 lg:left-3 lg:z-10 lg:max-w-[440px]">
           <h1 className="m-0 text-[22px] leading-tight font-semibold">
-            {placeOf(scenario)}, {incident?.year}
+            {view.title}
           </h1>
           <p className="m-0 mt-1.5 text-[13px] leading-snug text-[var(--color-text-dim)]">
-            {incident?.summary} Simulated reconstruction from {incident?.report}.
+            {view.blurb}
           </p>
+          {view.caveats && (
+            <details className="mt-2 text-[12px] leading-snug text-[var(--color-text-dim)]">
+              <summary className="cursor-pointer text-[var(--color-text)]">What this picture is, and is not</summary>
+              <ul className="m-0 mt-1.5 list-disc pl-4">
+                {view.caveats.map((c) => (
+                  <li key={c} className="mb-1">
+                    {c}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <div className="mt-3 flex flex-wrap items-center gap-3 text-[13px]">
             <select
               aria-label="Replay"
-              value={scenario.id}
+              value={view.id}
               onChange={(e) => navigate({ to: "/replay/$id", params: { id: e.target.value } })}
               className="max-w-full rounded-sm border border-[var(--color-line)] bg-[var(--color-panel-strong)] px-2 py-1 text-[var(--color-text)]"
             >
-              {REPLAYS.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name.replace(" · ", ", ")}
-                </option>
-              ))}
+              <optgroup label="Recent events, from recorded ADS-B">
+                {RECORDED_REPLAYS.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name.replace(" (recorded)", "")}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Documented accidents, reconstructed">
+                {REPLAYS.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name.replace(" · ", ", ")}
+                  </option>
+                ))}
+              </optgroup>
             </select>
             <Link to="/" className="text-[var(--color-text-dim)] underline underline-offset-4 hover:text-[var(--color-text)]">
               Back to the display
             </Link>
+            {view.post && (
+              <a
+                href={`https://www.fbritoferreira.com/blog/what-public-data-shows-about/${view.post}/`}
+                className="text-[var(--color-text-dim)] underline underline-offset-4 hover:text-[var(--color-text)]"
+              >
+                The measurements
+              </a>
+            )}
           </div>
         </header>
 
         <div className="flex h-[min(92vw,60vh)] flex-col lg:h-auto lg:min-h-0 lg:flex-1">
-          <RadarMap state={state} highlightedIds={hovered} fitKey={scenario.id} clearRight={ALERTS_WIDTH + 24} />
+          <RadarMap
+            state={state}
+            highlightedIds={hovered}
+            fitKey={view.id}
+            clearRight={ALERTS_WIDTH + 24}
+            {...view.radar}
+          />
         </div>
         <div className="flex p-2 lg:pointer-events-none lg:absolute lg:top-3 lg:right-3 lg:bottom-3 lg:w-[400px] lg:items-start lg:p-0 lg:*:pointer-events-auto">
           <AlertsSidebar alerts={state.alerts} onHover={setHovered} />
@@ -240,7 +469,7 @@ function Replay({ scenario }: { scenario: Scenario }) {
             ))}
           </span>
           <span className="text-[12px] text-[var(--color-text-dim)] lg:ml-auto">
-            Time runs from the moment the reconstruction encodes. It does not show what led up to it.
+            {view.note}
           </span>
         </div>
 
@@ -253,6 +482,9 @@ function Replay({ scenario }: { scenario: Scenario }) {
             ))}
             {lanes.length === 0 && (
               <div className="text-[12px] text-[var(--color-text-dim)]">No alerts in this replay</div>
+            )}
+            {view.moreLanes > 0 && (
+              <div className="text-[11px] leading-3 text-[var(--color-text-dim)]">and {view.moreLanes} more on other traffic</div>
             )}
           </div>
           <div className="relative">
@@ -268,7 +500,7 @@ function Replay({ scenario }: { scenario: Scenario }) {
                   onBlur={() => setTip(null)}
                   onClick={() => setT(m.frame)}
                   className="absolute top-0.5 z-[3] h-3.5 w-3.5 -translate-x-1/2 rotate-45 border-2 border-black p-0 hover:outline hover:outline-2 hover:outline-[var(--color-text)]"
-                  style={{ left: pct(m.frame), background: TIER_VAR[m.tier] }}
+                  style={{ left: pct(m.frame), background: m.tier === "event" ? "var(--color-text)" : TIER_VAR[m.tier] }}
                 />
               ))}
               {tip && (
@@ -277,7 +509,7 @@ function Replay({ scenario }: { scenario: Scenario }) {
                   className="panel absolute bottom-full z-[4] mb-2 w-[320px] border-l-4 px-3 py-2 text-[13px] leading-snug"
                   style={{
                     left: `clamp(0px, calc(${pct(tip.frame)} - 160px), calc(100% - 320px))`,
-                    borderLeftColor: TIER_VAR[tip.tier],
+                    borderLeftColor: tip.tier === "event" ? "var(--color-text)" : TIER_VAR[tip.tier],
                   }}
                 >
                   <span className="mr-2 font-mono text-[var(--color-text-dim)]">{clock(tip.frame)}</span>
@@ -316,14 +548,14 @@ function Replay({ scenario }: { scenario: Scenario }) {
               style={{ height: Math.max(16, lanes.length * 16) }}
             />
             <div className="relative h-4 font-mono text-[11px] text-[var(--color-text-dim)]">
-              {minutes.map((m) => (
+              {minutes.map((f, i) => (
                 <span
-                  key={m}
+                  key={f}
                   // On a phone only the ends fit.
-                  className={`absolute ${m === 0 || m === minutes.length - 1 ? "" : "hidden sm:inline"}`}
-                  style={{ left: pct((m * 60) / STEP_S) }}
+                  className={`absolute ${i === 0 || i === minutes.length - 1 ? "" : "hidden sm:inline"}`}
+                  style={{ left: pct(f) }}
                 >
-                  {m}:00
+                  {clock(f)}
                 </span>
               ))}
             </div>

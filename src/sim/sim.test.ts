@@ -4613,7 +4613,7 @@ describe("edge handler: an empty sky is an answer", () => {
     expect(body.ac).toHaveLength(1);
   });
 
-  it("names all three upstreams when none of them returns traffic", async () => {
+  it("names every upstream when none of them returns traffic", async () => {
     // The error body is what a reviewer sees, and it has to say which sources
     // were tried: when live mode broke it said "upstream 403" and could not
     // say which feed or why.
@@ -4628,6 +4628,9 @@ describe("edge handler: an empty sky is an answer", () => {
       "adsb.lol 429",
       "airplanes.live 403",
       "adsb.fi 503",
+      // The fourth source, added 2026-12-16; the stub answers it as it
+      // answers the fallback.
+      "opensky 403",
     ]);
   });
 

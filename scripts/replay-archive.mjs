@@ -14,6 +14,12 @@
 // Usage (tsx is required, as for fp-analysis.mjs):
 //   tsx scripts/replay-archive.mjs --airport=KDCA --csv=box.csv \
 //     --from=1738201500 --to=1738201700 --step=5 --out=alerts.json
+//
+// --screen=<file> also writes what the replay screen draws: the display state
+// at every snapshot, cut to the aircraft within --screen-nm (default 12) of
+// the airport and the alerts that are wholly about them. --screen-from starts
+// the written frames later than --from, so the pipeline has run for a while
+// and holds its smoothed state before the first frame shown.
 import { readFileSync, writeFileSync } from "node:fs";
 import { argv } from "node:process";
 
@@ -108,6 +114,11 @@ globalThis.fetch = async () => new Response(JSON.stringify({ ac: current }));
 let state = { sectorId: "NONE", tick: 0, flights: [], trails: {}, trackedAlerts: [] };
 const seen = new Map();
 const frames = [];
+const screen = [];
+const SCREEN_NM = Number(arg("screen-nm", "12"));
+const SCREEN_FROM = Number(arg("screen-from", String(FROM)));
+const r2 = (n) => Math.round(n * 100) / 100;
+let screenBase;
 for (let t = FROM; t <= TO; t += STEP) {
   current = snapshot(t);
   // --no-hold classifies every contact from this snapshot alone, as ingest
@@ -126,6 +137,21 @@ for (let t = FROM; t <= TO; t += STEP) {
     ageSeconds: 0,
     stale: false,
   });
+  if (arg("screen") && t >= SCREEN_FROM) {
+    const { flights: _f, alerts: _a, trails: _t, trackedAlerts: _k, surface: _s, ...base } = state;
+    screenBase ??= base;
+    const shown = state.flights.filter((f) => Math.hypot(f.positionNm.x, f.positionNm.y) <= SCREEN_NM);
+    // Aircraft on a runway are held as surface contacts, not flights.
+    const surface = (state.surface ?? []).map((c) => ({ ...c, alongNm: Math.round(c.alongNm * 1000) / 1000 }));
+    const ids = new Set([...shown.map((f) => f.id), ...surface.map((c) => c.id)]);
+    screen.push({
+      surface,
+      flights: shown.map((f) => ({ ...f, positionNm: { x: r2(f.positionNm.x), y: r2(f.positionNm.y) }, headingDeg: Math.round(f.headingDeg), etaMin: r2(f.etaMin) })),
+      alerts: state.alerts
+        .filter((a) => a.flightIds.every((id) => ids.has(id)))
+        .map(({ id, severity, category, title, detail, flightIds, runwayId, reason, suggestedAction, lookaheadMin }) => ({ id, severity, category, title, detail, flightIds, runwayId, reason, suggestedAction, lookaheadMin })),
+    });
+  }
   const active = state.alerts.map((a) => {
     const key = `${a.category}|${[...a.flightIds].sort().join("+")}`;
     if (!seen.has(key)) seen.set(key, { ...a, key, firstT: t, firstSeverity: a.severity });
@@ -162,4 +188,7 @@ for (let t = FROM; t <= TO; t += STEP) {
   }
 }
 writeFileSync(arg("out"), JSON.stringify({ icao: ICAO, from: FROM, to: TO, step: STEP, alerts: [...seen.values()], frames }));
+if (arg("screen")) {
+  writeFileSync(arg("screen"), JSON.stringify({ icao: ICAO, from: SCREEN_FROM, step: STEP, base: screenBase, frames: screen }));
+}
 console.log(`${frames.length} snapshots, ${seen.size} distinct alerts`);

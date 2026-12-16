@@ -4,6 +4,22 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- Four recent events replay from recorded public ADS-B positions
+  (`src/sim/recorded-replays.ts`, frames under `public/replays/` written by
+  `scripts/replay-archive.mjs --screen`): LaGuardia 2025 and 2026, Kennedy
+  2026, Washington National 2025. They are not part of the scenario corpus,
+  and each states what its picture lacks. An archived NEXRAD scan
+  (`scripts/fetch-archived-radar.mjs`) is their rain radar layer.
+- The Tenerife replay runs the seven and a half minutes before the collision
+  on positions taken from the accident report (`src/sim/replay-tracks.ts`),
+  each keyframe citing its page. It shows a limit: the runway alert is raised
+  when the second aircraft enters the runway and does not change when the
+  take-off roll begins.
+- Aircraft the feed reports on a runway are drawn on the scope.
+- The adsb.fi fallback never worked: it was requested at the wrong path and
+  read under the wrong field. Fixed, and OpenSky is added as a fourth traffic
+  source.
+- Picking a documented accident in the scenario menu opens its replay.
 - The display is redrawn: a black scope with neutral traffic, set in B612.
   Colour is reserved for an alert's tier, and the alert, the aircraft it names
   and the runway it is scoped to share it.
