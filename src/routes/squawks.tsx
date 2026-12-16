@@ -69,7 +69,7 @@ function SquawkReference() {
             <ArrowLeft size={12} />
             BACK TO RADAR
           </Link>
-          <h1 className="flex items-center gap-2 font-mono text-base font-bold tracking-wider text-[var(--color-phosphor)]">
+          <h1 className="flex items-center gap-2 font-mono text-base font-bold text-[var(--color-phosphor)]">
             <Radio size={16} />
             TRANSPONDER CODE REFERENCE
           </h1>
@@ -90,7 +90,7 @@ function SquawkReference() {
                 key={c}
                 type="button"
                 onClick={() => setActive(c)}
-                className="rounded border px-2 py-1 font-mono text-[10px] tracking-widest uppercase"
+                className="rounded border px-2 py-1 font-mono text-[10px]"
                 style={
                   active === c
                     ? c === "all"
@@ -133,7 +133,7 @@ function SquawkReference() {
                   }}
                 />
                 <h2
-                  className="font-mono text-sm font-bold tracking-widest"
+                  className="font-mono text-sm font-bold"
                   style={{ color: meta.color }}
                 >
                   {meta.label}
@@ -160,7 +160,7 @@ function SquawkReference() {
                         {e.code}
                       </div>
                       {e.region && (
-                        <span className="font-mono text-[9px] tracking-widest text-[var(--color-text-dim)]">
+                        <span className="font-mono text-[9px] text-[var(--color-text-dim)]">
                           {e.region}
                         </span>
                       )}
@@ -187,14 +187,14 @@ function SquawkReference() {
         <section>
           <div className="mb-3 flex items-center gap-3">
             <span className="inline-block h-3 w-3 rounded-sm bg-[var(--color-text-dim)]" />
-            <h2 className="font-mono text-sm font-bold tracking-widest text-[var(--color-text-dim)]">
+            <h2 className="font-mono text-sm font-bold text-[var(--color-text-dim)]">
               CODE RANGES (REFERENCE)
             </h2>
           </div>
           <div className="panel">
             <table className="w-full font-mono text-xs">
               <thead className="bg-[var(--color-panel-strong)]">
-                <tr className="text-left text-[10px] tracking-widest text-[var(--color-text-dim)]">
+                <tr className="text-left text-[10px] text-[var(--color-text-dim)]">
                   <th className="px-4 py-2">RANGE</th>
                   <th className="px-4 py-2">CATEGORY</th>
                   <th className="px-4 py-2">LABEL</th>

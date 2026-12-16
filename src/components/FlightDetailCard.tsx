@@ -83,7 +83,7 @@ export function FlightDetailCard({ flight, pos, runways, isLive, onClose }: Prop
         </div>
         {isLive && (
           <div className="border-t border-[var(--color-line)] pt-2">
-            <div className="flex items-center gap-1 text-[11px] text-[var(--color-text-dim)] tracking-widest mb-1">
+            <div className="flex items-center gap-1 text-[11px] text-[var(--color-text-dim)] mb-1">
               <Plane size={9} />
               FLIGHT ROUTE
             </div>
@@ -124,15 +124,15 @@ export function FlightDetailCard({ flight, pos, runways, isLive, onClose }: Prop
         )}
         <div className="border-t border-[var(--color-line)] pt-2 grid grid-cols-3 gap-2 text-center">
           <div>
-            <div className="text-[11px] text-[var(--color-text-dim)] tracking-widest">ALT</div>
+            <div className="text-[11px] text-[var(--color-text-dim)]">ALT</div>
             <div className="text-[var(--color-text)] font-bold">{altFl}</div>
           </div>
           <div>
-            <div className="text-[11px] text-[var(--color-text-dim)] tracking-widest">GS</div>
+            <div className="text-[11px] text-[var(--color-text-dim)]">GS</div>
             <div className="text-[var(--color-text)] font-bold">{Math.round(flight.speedKts)}</div>
           </div>
           <div>
-            <div className="text-[11px] text-[var(--color-text-dim)] tracking-widest">HDG</div>
+            <div className="text-[11px] text-[var(--color-text-dim)]">HDG</div>
             <div className="text-[var(--color-text)] font-bold">
               {String(Math.round(flight.headingDeg)).padStart(3, "0")}°
             </div>
@@ -147,7 +147,7 @@ export function FlightDetailCard({ flight, pos, runways, isLive, onClose }: Prop
                 : { borderColor: "var(--color-line)" }
             }
           >
-            <div className="text-[11px] text-[var(--color-text-dim)] tracking-widest flex items-center gap-1">
+            <div className="text-[11px] text-[var(--color-text-dim)] flex items-center gap-1">
               {flight.assignedRunway && (
                 <span
                   className="inline-block w-1.5 h-1.5 rounded-sm"
@@ -164,7 +164,7 @@ export function FlightDetailCard({ flight, pos, runways, isLive, onClose }: Prop
             </div>
           </div>
           <div className="px-2 py-1.5 rounded border border-[var(--color-line)]">
-            <div className="text-[11px] text-[var(--color-text-dim)] tracking-widest">GATE</div>
+            <div className="text-[11px] text-[var(--color-text-dim)]">GATE</div>
             <div
               className={`font-bold text-base ${
                 flight.assignedGate ? "text-[var(--color-text)]" : "text-[var(--color-text-dim)]"
@@ -174,7 +174,7 @@ export function FlightDetailCard({ flight, pos, runways, isLive, onClose }: Prop
             </div>
           </div>
           <div>
-            <div className="text-[11px] text-[var(--color-text-dim)] tracking-widest">ETA</div>
+            <div className="text-[11px] text-[var(--color-text-dim)]">ETA</div>
             <div
               className={
                 flight.etaMin > 0 ? "text-[var(--color-text)]" : "text-[var(--color-text-dim)]"
@@ -184,7 +184,7 @@ export function FlightDetailCard({ flight, pos, runways, isLive, onClose }: Prop
             </div>
           </div>
           <div>
-            <div className="text-[11px] text-[var(--color-text-dim)] tracking-widest">FUEL</div>
+            <div className="text-[11px] text-[var(--color-text-dim)]">FUEL</div>
             {/* Synthesised by the ingest as ETA plus sixty on a live picture,
                 because ADS-B carries no fuel state. Shown only where it is
                 genuinely known, which is the scenario corpus. */}

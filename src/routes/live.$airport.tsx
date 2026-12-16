@@ -1,9 +1,9 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ChevronDown, Radio } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { AlertsSidebar } from "#/components/AlertsSidebar";
-import { SeverityLedger } from "#/components/HeaderBar";
+import { GuideStrip } from "#/components/GuideStrip";
 import { FlightStrips } from "#/components/FlightStrips";
 import { RadarMap } from "#/components/RadarMap";
 import { RunwayGatePanel } from "#/components/RunwayGatePanel";
@@ -12,6 +12,9 @@ import { AIRPORTS, listAirports, lookupAirport } from "#/sim/airports";
 import { formatClock } from "#/sim/engine";
 import { useLiveSim } from "#/sim/live-store";
 import { canonicalFor, seo } from "#/lib/seo";
+
+// Width of the alert column that overlays the scope, in CSS pixels.
+const ALERTS_WIDTH = 400;
 
 export const Route = createFileRoute("/live/$airport")({
   component: LiveAirport,
@@ -71,7 +74,7 @@ function AirportSwitcher({ active }: { active: string }) {
         onClick={() => setOpen((v) => !v)}
         className="flex items-center gap-2 rounded border border-[var(--color-line)] px-3 py-1 font-mono text-xs text-[var(--color-text)] hover:bg-[var(--color-panel-strong)]"
       >
-        <span className="text-[10px] tracking-widest text-[var(--color-text-dim)] uppercase">
+        <span className="text-[10px] text-[var(--color-text-dim)]">
           Airport:
         </span>
         <span className="text-[var(--color-phosphor)]">
@@ -80,7 +83,7 @@ function AirportSwitcher({ active }: { active: string }) {
         <ChevronDown size={12} className="text-[var(--color-text-dim)]" />
       </button>
       {open && (
-        <div className="panel absolute top-full right-0 z-20 mt-1 max-h-96 w-[320px] overflow-y-auto">
+        <div className="panel absolute top-full left-0 z-20 mt-1 max-h-96 w-[320px] overflow-y-auto">
           {airports.map((a) => (
             <button
               key={a.icao}
@@ -154,26 +157,17 @@ function LiveDashboard({ icao }: { icao: string }) {
     );
   };
 
-  const counts = {
-    arr: state.flights.filter((f) => f.type === "arrival").length,
-    dep: state.flights.filter((f) => f.type === "departure").length,
-  };
-
   return (
-    <div className="flex h-screen w-screen flex-col bg-[var(--color-bg)] text-[var(--color-text)]">
+    <div className="flex min-h-screen w-full flex-col bg-[var(--color-bg)] text-[var(--color-text)] tower-display">
       <h1 className="sr-only">
         {apt.name} ({apt.icao}) live air traffic
       </h1>
-      <header className="flex items-center justify-between border-b border-[var(--color-line)] bg-[var(--color-panel-strong)] px-4 py-2.5">
-        <div className="flex items-center gap-5">
-          <Link
-            to="/"
-            className="flex items-center gap-1 font-mono text-xs tracking-widest text-[var(--color-text-dim)] uppercase no-underline hover:text-[var(--color-text)]"
-          >
-            <ArrowLeft size={12} />
-            Scenarios
-          </Link>
-          <div className="font-mono text-lg font-bold tracking-wider text-[var(--color-phosphor)]">
+      <GuideStrip mode="live" />
+      <div className="relative flex flex-col lg:min-h-0 lg:flex-1">
+        {/* The position's nameplate sits on the scope, top left, in place of
+            a header row: which tower, the time, and how fresh the feed is. */}
+        <header className="panel flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 lg:absolute lg:top-3 lg:left-3 lg:z-10">
+          <div className="font-mono text-lg font-bold text-[var(--color-text)]">
             {apt.icao} TWR
           </div>
           {/* Prerendered at build time, hydrated at visit time: the minute differs. */}
@@ -183,43 +177,27 @@ function LiveDashboard({ icao }: { icao: string }) {
           >
             {formatClock(state.clockMin)}
           </div>
-          <div className="flex items-center gap-2">
-            <span
-              className="sev-chip"
-              style={{ color: "var(--color-critical)" }}
-            >
-              LIVE
-            </span>
-            <span className="font-mono text-xs text-[var(--color-text-dim)] tabular-nums">
-              {state.liveError
-                ? `feed error: ${state.liveError}`
-                : state.liveUpdatedAt
-                  ? `${state.liveStale ? "STALE, " : ""}updated ${Math.max(0, Math.floor((Date.now() - state.liveUpdatedAt) / 1000))}s ago`
-                  : state.flights.length > 0
-                    ? "age unknown"
-                    : "connecting"}
-            </span>
-          </div>
-          <div className="font-mono text-sm tracking-wider text-[var(--color-text-dim)] tabular-nums">
-            ARR <span className="text-[var(--color-text)]">{counts.arr}</span>
-            <span className="mx-2 opacity-50">·</span>
-            DEP <span className="text-[var(--color-text)]">{counts.dep}</span>
-          </div>
-          <SeverityLedger state={state} />
-        </div>
-
-        <div className="flex items-center gap-2">
+          <span className="font-mono text-xs text-[var(--color-text-dim)] tabular-nums">
+            {state.liveError
+              ? `feed error: ${state.liveError}`
+              : state.liveUpdatedAt
+                ? `${state.liveStale ? "STALE, " : "live, "}updated ${Math.max(0, Math.floor((Date.now() - state.liveUpdatedAt) / 1000))}s ago`
+                : state.flights.length > 0
+                  ? "live, age unknown"
+                  : "connecting"}
+          </span>
+          <AirportSwitcher active={icao} />
+          <Link to="/" className="text-[13px] text-[var(--color-text-dim)] underline underline-offset-4 hover:text-[var(--color-text)]">
+            Replays
+          </Link>
           <Link
             to="/squawks"
             target="_blank"
-            className="flex items-center gap-1 rounded border border-[var(--color-line)] px-2 py-1 font-mono text-[10px] tracking-widest text-[var(--color-text-dim)] uppercase no-underline hover:text-[var(--color-text)]"
+            className="text-[13px] text-[var(--color-text-dim)] underline underline-offset-4 hover:text-[var(--color-text)]"
           >
-            <Radio size={11} />
-            SQUAWKS
+            Squawks
           </Link>
-          <AirportSwitcher active={icao} />
-        </div>
-      </header>
+        </header>
 
       {/* A stale picture still has traffic in it and stays on screen labelled
           STALE; only a refusal with nothing cached behind it gets the panel,
@@ -227,27 +205,33 @@ function LiveDashboard({ icao }: { icao: string }) {
       {state.liveError && state.flights.length === 0 ? (
         <FeedUnavailable error={state.liveError} />
       ) : (
-      <div className="flex min-h-0 flex-1 gap-2 p-2">
-        <div className="flex min-h-0 flex-1 flex-col gap-2">
-          <RadarMap state={state} highlightedIds={highlighted} />
+      <div className="flex flex-col lg:min-h-0 lg:flex-1 lg:flex-row">
+        <div className="flex flex-col lg:min-h-0 lg:flex-1">
+          <div className="relative flex flex-col lg:min-h-0 lg:flex-1">
+            <div className="flex h-[min(92vw,60vh)] flex-col lg:h-auto lg:min-h-0 lg:flex-1">
+              <RadarMap state={state} highlightedIds={highlighted} clearRight={ALERTS_WIDTH + 24} center={apt.arp} mapIcao={apt.icao} />
+            </div>
+            <div className="flex p-2 lg:absolute lg:top-3 lg:right-3 lg:bottom-3 lg:w-[400px] lg:items-start lg:p-0 lg:pointer-events-none lg:*:pointer-events-auto">
+              <AlertsSidebar
+                alerts={state.alerts}
+                tracked={state.trackedAlerts}
+                onHover={setHovered}
+              />
+            </div>
+          </div>
           <RunwayGatePanel state={state} />
         </div>
 
-        <div className="flex min-h-0 w-[420px] shrink-0 flex-col">
+        <div className="flex max-h-[70vh] flex-col border-[var(--color-line)] lg:max-h-none lg:min-h-0 lg:w-[480px] lg:shrink-0 lg:border-l">
           <FlightStrips
             state={state}
             highlightedIds={highlighted}
             onSelect={toggleSelect}
           />
         </div>
-
-        <AlertsSidebar
-          alerts={state.alerts}
-          tracked={state.trackedAlerts}
-          onHover={setHovered}
-        />
       </div>
       )}
+      </div>
     </div>
   );
 }

@@ -29,7 +29,7 @@ export function ScenarioPicker({ active, onSelect }: Props) {
         onClick={() => setOpen((v) => !v)}
         className="flex items-center gap-2 font-mono text-xs px-3 py-1 border border-[var(--color-line)] rounded text-[var(--color-text)] hover:bg-[var(--color-panel-strong)]"
       >
-        <span className="text-[var(--color-text-dim)] uppercase tracking-widest text-[12px]">
+        <span className="text-[var(--color-text-dim)] text-[12px]">
           Scenario:
         </span>
         <span className="text-[var(--color-phosphor)]">{current.name}</span>
@@ -37,8 +37,8 @@ export function ScenarioPicker({ active, onSelect }: Props) {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-1 z-20 w-[420px] panel max-h-[70vh] overflow-y-auto">
-          <div className="px-3 py-1 text-[12px] font-mono uppercase tracking-widest text-[var(--color-phosphor)] bg-[var(--color-panel-strong)]">
+        <div className="absolute left-0 top-full mt-1 z-20 w-[min(420px,calc(100vw-2rem))] panel sm:left-auto sm:right-0 max-h-[calc(70vh/var(--display-scale))] overflow-y-auto">
+          <div className="px-3 py-1 text-[12px] font-mono text-[var(--color-phosphor)] bg-[var(--color-panel-strong)]">
             Synthetic scenarios
           </div>
           {SCENARIOS.filter((s) => !isHistorical(s)).map((s) => (
@@ -59,7 +59,7 @@ export function ScenarioPicker({ active, onSelect }: Props) {
               <div className="text-[13px] text-[var(--color-text-dim)] leading-snug">{s.brief}</div>
             </button>
           ))}
-          <div className="px-3 py-1 text-[12px] font-mono uppercase tracking-widest text-[var(--color-amber)] bg-[var(--color-panel-strong)] flex items-center gap-1">
+          <div className="px-3 py-1 text-[12px] font-mono text-[var(--color-amber)] bg-[var(--color-panel-strong)] flex items-center gap-1">
             <BookOpen size={10} />
             Historical incidents
           </div>
@@ -86,7 +86,7 @@ export function ScenarioPicker({ active, onSelect }: Props) {
               <div className="text-[13px] text-[var(--color-text-dim)] leading-snug mb-1">{s.brief}</div>
               {s.incident && (
                 <div className="text-[12px] text-[var(--color-amber)] leading-snug border-l-2 border-[var(--color-amber)] pl-2 mt-1">
-                  <span className="font-mono uppercase tracking-widest">Would flag:</span>{" "}
+                  <span className="font-mono">Would flag:</span>{" "}
                   {s.incident.aiWouldFlag}
                 </div>
               )}

@@ -192,6 +192,7 @@ counted recorded pairs where `imc-pool.py` counts admitted ones.
 | `export-bluesky-scn.mjs` | Exports every scenario to a BlueSky `.SCN`, so the corpus replays in a simulator the ATM community recognises. |
 | `gen-runway-geometry.py` | Rebuilds runway geometry from the FAA's current 28-day NASR subscription. |
 | `gen-runway-headings.mjs` | Derives each registry runway's magnetic heading from its surveyed threshold coordinates and the airport's magnetic declination. `--verify` reports drift without writing. |
+| `fetch-airport-maps.mjs` | Fetches each registry airport's taxiway, apron and terminal shapes from OpenStreetMap into `public/airport-maps/`, for the live display's ground map. The data is © OpenStreetMap contributors under the Open Database License. Display only: no detector reads it. |
 | `extract-standalone.sh` | Extracts `apps/atc` into a standalone repository, ready to publish. |
 | `absolute-claims.mjs` | Inventories the sentences asserting the system cannot, never or provably does something, and pins the set in `docs/absolute-claims.txt`. `--check` fails when the set moves. It cannot tell whether a claim is true; it tells you which are new, and a new one is the one nothing has verified. |
 | `postbuild.mjs` | Build step; not an analysis tool. |

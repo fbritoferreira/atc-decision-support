@@ -1,36 +1,38 @@
-@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap");
 @import "tailwindcss";
 
 /*
- * Operator-display palette. This screen is read in a dim room, at a glance,
- * sometimes from a couple of metres away, so the tokens are tuned for that:
+ * Tower-display palette. The screen hangs on a wall in a dim room and is read
+ * at a glance from a few metres away.
  *
- *  - text on panel >= 12:1, dim text >= 7:1 (the old dim value sat near 4:1
- *    and carried real data at 10px)
- *  - severity is never encoded by hue alone: every severity surface pairs its
- *    colour with a text tag, and critical renders inverse-video (red fill,
- *    dark text), the same convention STARS uses for alerts
- *  - phosphor green means one thing only: nominal / OK. It is not a general
- *    accent colour.
+ *  - The scope is black and everything around it is a neutral graphite: no
+ *    tint. Colour appears in exactly one role, an alert's tier, so a coloured
+ *    thing anywhere on the wall is something to look at.
+ *  - Severity is never colour alone: every tier pairs its colour with a text
+ *    tag, and critical renders inverse-video (red fill, dark text).
+ *  - Nominal has no colour. The old phosphor green is retired; its token is
+ *    kept as plain text ink so nothing that used it turns invisible.
+ *  - Type is B612, the family Airbus commissioned for cockpit screens: drawn
+ *    for exactly this job, reading figures on a display at a distance.
  */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-sans: "B612", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "B612 Mono", ui-monospace, monospace;
 
-  --color-bg: #04080a;
-  --color-panel: #0a1214;
-  --color-panel-strong: #101c20;
-  --color-line: #1e3a42;
-  --color-text: #e6f2ef;
-  --color-text-dim: #8fb0ab;
-  --color-phosphor: #4ade80;
-  --color-phosphor-dim: #166534;
+  --color-bg: #000000;
+  --color-panel: #0e0f10;
+  --color-panel-strong: #17191b;
+  --color-line: #2c2f32;
+  --color-text: #f1f2ee;
+  --color-text-dim: #a3a6a1;
+  --color-phosphor: #f1f2ee;
+  --color-phosphor-dim: #3a3d40;
 
   --color-critical: #ff453a;
   --color-critical-ink: #12060a;
   --color-warning: #ffb340;
   --color-advisory: #64d2ff;
-  --color-info: #8fb0ab;
+  --color-info: #a3a6a1;
 
   /* Legacy aliases; components migrate to the severity tokens above. */
   --color-amber: #ffb340;
@@ -71,16 +73,13 @@ body {
   background: var(--color-panel-strong);
   border-bottom: 1px solid var(--color-line);
   padding: 8px 12px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  color: var(--color-text-dim);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-text);
 }
 
 .radar-canvas {
-  background: #050e11;
+  background: #000;
 }
 
 /* Severity chip: fixed-width tag so counts hold position as they change.
@@ -123,5 +122,61 @@ body {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* The guide voice: links in the strip above the instrument. Underlined, in
+   the text colour, so they read as links without borrowing a severity or the
+   nominal green. */
+.guide-strip a {
+  color: var(--color-text);
+  text-decoration: underline;
+  text-decoration-color: var(--color-text-dim);
+  text-underline-offset: 3px;
+}
+.guide-strip a:hover {
+  text-decoration-color: var(--color-text);
+}
+
+/* Below the desktop breakpoint the display stops being one fixed screen and
+   becomes a page: the panels stack and the document scrolls. */
+@media (max-width: 1023px) {
+  body {
+    overflow: auto;
+  }
+}
+
+/*
+ * The display is built for a wall-mounted screen in a tower cab, read from a
+ * couple of metres away. Its sizes were set on a laptop, so on a 1080p wall
+ * screen and above the whole instrument is magnified as one piece: the
+ * layout keeps the proportions it was designed at and every glyph grows with
+ * the screen. The container is sized to the viewport divided by the scale so
+ * that, once magnified, it fills the screen exactly and never scrolls.
+ */
+:root {
+  --display-scale: 1;
+}
+@media (min-width: 1920px) {
+  :root {
+    --display-scale: 1.25;
+  }
+}
+@media (min-width: 2560px) {
+  :root {
+    --display-scale: 1.6;
+  }
+}
+@media (min-width: 3840px) {
+  :root {
+    --display-scale: 2.4;
+  }
+}
+@media (min-width: 1024px) {
+  .tower-display {
+    zoom: var(--display-scale);
+    width: calc(100vw / var(--display-scale));
+    height: calc(100vh / var(--display-scale));
+    min-height: 0;
   }
 }

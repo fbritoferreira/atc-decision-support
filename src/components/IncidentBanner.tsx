@@ -26,7 +26,7 @@ export function IncidentBanner({ scenario, onDismiss }: Props) {
         <BookOpen size={16} className="text-[var(--color-warning)] mt-0.5 shrink-0" />
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-2 mb-1">
-            <span className="font-mono font-bold text-[var(--color-warning)] text-xs tracking-widest uppercase">
+            <span className="font-mono font-bold text-[var(--color-warning)] text-xs">
               {historical ? "Historical Reconstruction" : "Synthetic Scenario"}
             </span>
             <span className="font-mono text-[12px] text-[var(--color-text-dim)]">
@@ -35,7 +35,7 @@ export function IncidentBanner({ scenario, onDismiss }: Props) {
           </div>
           <div className="text-[13px] text-[var(--color-text)] leading-snug mb-1">{info.summary}</div>
           <div className="text-[13px] text-[var(--color-warning)] leading-snug">
-            <span className="font-mono uppercase tracking-widest">Would flag:</span>{" "}
+            <span className="font-mono">Would flag:</span>{" "}
             {info.aiWouldFlag}
           </div>
         </div>

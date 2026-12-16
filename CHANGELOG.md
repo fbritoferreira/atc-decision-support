@@ -4,6 +4,19 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- The display is redrawn: a black scope with neutral traffic, set in B612.
+  Colour is reserved for an alert's tier, and the alert, the aircraft it names
+  and the runway it is scoped to share it.
+- Each reconstruction has its own replay screen at `/replay/<id>` with a
+  timeline, one lane per alert and a mark at every change, computed from the
+  engine and the detectors.
+- Live airports draw taxiways, aprons and terminals from OpenStreetMap
+  (`public/airport-maps/`, Open Database License, fetched by
+  `scripts/fetch-airport-maps.mjs`) and runways at their surveyed end
+  coordinates.
+- An optional rain radar layer on live airports in the United States, from
+  NOAA's reflectivity mosaic.
+- The display scales continuously with the window.
 - Continuous integration: typecheck, tests, build and the BlueSky export check
   run on every push and pull request.
 - `CONTRIBUTING.md` and this changelog.

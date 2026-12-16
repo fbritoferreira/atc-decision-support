@@ -41,7 +41,7 @@ function LiveIndex() {
             <ArrowLeft size={12} />
             BACK TO SCENARIOS
           </Link>
-          <h1 className="flex items-center gap-2 font-mono text-base font-bold tracking-wider text-[var(--color-phosphor)]">
+          <h1 className="flex items-center gap-2 font-mono text-base font-bold text-[var(--color-phosphor)]">
             <Plane size={16} />
             LIVE AIRPORT DIRECTORY
           </h1>
@@ -78,7 +78,7 @@ function LiveIndex() {
               <div className="mb-3 text-xs text-[var(--color-text-dim)]">
                 {a.city}
               </div>
-              <div className="flex items-center justify-between border-t border-[var(--color-line)] pt-2 font-mono text-[10px] tracking-widest text-[var(--color-text-dim)]">
+              <div className="flex items-center justify-between border-t border-[var(--color-line)] pt-2 font-mono text-[10px] text-[var(--color-text-dim)]">
                 <span>{a.runways.length} runways</span>
                 <span>{a.gates.length} gates</span>
               </div>

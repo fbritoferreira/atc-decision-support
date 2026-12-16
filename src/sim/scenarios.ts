@@ -1624,7 +1624,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "Avianca 052 entered holding patterns three times due to weather and traffic. Ran out of fuel on approach to JFK.",
       aiWouldFlag:
-        "FUEL HOLD — AVA052 fuel remaining below FAR 91.167 reserve relative to ETA. Would have raised critical alert at first hold extension, with explicit \"prioritize for direct approach\" suggestion.",
+        "FUEL HOLD at critical — AVA052's fuel remaining is below the FAR 91.167 reserve for its ETA. The alert carries the suggestion to prioritise it for a direct approach. The replay encodes one moment and does not show at which hold the alert would first appear.",
     },
   },
   {
@@ -1639,7 +1639,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "Controller cleared SkyWest 5569 to position-and-hold on 24L, then cleared USAir 1493 to land on the same runway. The Metroliner was not visible to either pilots or tower in twilight.",
       aiWouldFlag:
-        "RUNWAY CONFLICT — arrival on final + departure queued on the same runway. Would have raised critical alert as soon as the position-and-hold clearance was issued.",
+        "RUNWAY CONFLICT at warning, not critical — an arrival on final and a departure holding in position on the same runway. The fuel warning on USA1493 shown with it is unrelated to the accident.",
     },
   },
   {
@@ -1654,7 +1654,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "A business jet became disoriented in fog and crossed runway 36R while SAS 686 was rolling for takeoff. 118 fatalities.",
       aiWouldFlag:
-        "RUNWAY CONFLICT — two aircraft positioned on the active runway with takeoff in progress, visibility 0.15 NM. Would have raised critical alert before takeoff clearance.",
+        "RUNWAY CONFLICT at critical — two aircraft on the active runway with a takeoff in progress, visibility 0.15 NM. The replay encodes one moment and does not show when the alert would first appear.",
     },
   },
   {
@@ -1670,7 +1670,7 @@ export const SCENARIOS: Scenario[] = [
         "67 fatalities. The NTSB final report, AIR-26/02, dated 27 January 2026, gives the probable cause as the FAA's placement of a helicopter route close to an approach path, its failure to review that route and its data, and the helicopter crew's ineffective visual separation. The 15,214 close-proximity events "
         + "between helicopters and commercial traffic, October 2021 to December 2024, under 1 NM laterally and 400 ft vertically, are from the urgent recommendation report of 11 March 2025, not the final report.",
       aiWouldFlag:
-        "PROXIMITY CONFLICT — CRJ-700 on 1 NM final at ~350 ft, H-60 crossing approach corridor at ~200 ft. Closure rate + altitude overlap below TCAS RA threshold. Would have raised critical pair-conflict alert with explicit helicopter-corridor cause.",
+        "PROXIMITY CONFLICT at warning, not critical — CRJ-700 on 1 NM final at ~350 ft, H-60 crossing the approach corridor at ~200 ft. As encoded the pair converges and overlaps in altitude, and its closest approach is 0.506 NM against the 0.500 NM the critical tier requires. The fuel warning on JIA5342 shown with it is unrelated to the accident.",
     },
   },
   {
@@ -1685,7 +1685,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "No fatalities, 6 May 2025. United had missed its assigned exit and was re-routed while still on the active runway when the tower cleared the Republic flight to depart it. Tower audio records the controller saying they had thought United was clear. Both the FAA and the NTSB opened investigations; no probable cause has been published, so none is stated here.",
       aiWouldFlag:
-        "RUNWAY CONFLICT — multiple aircraft on the same runway with takeoff intent. Would have raised critical alert at the moment clearance was issued to RPA4736. Replayed from the archived broadcasts of the real event, the live pipeline raised a critical for five seconds from 04:35:32 UTC, with RPA4736 at 99 kt.",
+        "RUNWAY CONFLICT at critical — more than one aircraft on the same runway with takeoff intent. Replayed from the archived broadcasts of the real event, the live pipeline raised a critical for five seconds from 04:35:32 UTC, with RPA4736 at 99 kt.",
     },
   },
   {
@@ -1754,7 +1754,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "Two arrivals briefly inside warning thresholds (1.5 NM horizontal, 600 ft vertical) on parallel approaches. ATC issued a vector and the conflict resolved without RA. This scenario is a negative control: the system must NOT produce a critical proximity-conflict alert; an advisory or warning tier is acceptable.",
       aiWouldFlag:
-        "PROXIMITY CONFLICT at warning tier (not critical) — separation is below the warning threshold but well outside the TCAS RA approximation. Critical-tier alert would indicate detector over-sensitivity.",
+        "PROXIMITY CONFLICT at advisory, not critical — the pair is abreast on parallel approaches, 1.4 NM and 600 ft apart. A critical alert here would mean the detector is over-sensitive.",
     },
   },
   {

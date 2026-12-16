@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import { devtools } from "@tanstack/devtools-vite";
 import { AIRPORTS } from "./src/sim/airports";
+import { SCENARIOS } from "./src/sim/scenarios";
 
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 
@@ -29,6 +30,12 @@ const config = defineConfig({
         { path: "/live", prerender: { enabled: true } },
         ...Object.keys(AIRPORTS).map((icao) => ({
           path: `/live/${icao}`,
+          prerender: { enabled: true },
+        })),
+        // Every replay, not only the three the front page links to: the
+        // others are reached from a menu, which the crawler cannot follow.
+        ...SCENARIOS.filter((s) => s.incident && s.id.startsWith("incident-")).map((s) => ({
+          path: `/replay/${s.id}`,
           prerender: { enabled: true },
         })),
       ],

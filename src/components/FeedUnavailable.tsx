@@ -24,7 +24,7 @@ import { Link } from "@tanstack/react-router";
 export const FeedUnavailable = ({ error }: { error: string }) => (
   <div className="flex min-h-0 flex-1 items-center justify-center p-8">
     <div className="max-w-xl border border-[var(--color-line)] p-6">
-      <p className="font-mono text-[10px] tracking-widest text-[var(--color-critical)] uppercase">
+      <p className="font-mono text-[10px] text-[var(--color-critical)]">
         Live feed unavailable
       </p>
 
@@ -61,13 +61,13 @@ export const FeedUnavailable = ({ error }: { error: string }) => (
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <Link
           to="/"
-          className="rounded border border-[var(--color-line)] px-3 py-1.5 font-mono text-[10px] tracking-widest text-[var(--color-text)] uppercase no-underline hover:border-[var(--color-text-dim)]"
+          className="rounded border border-[var(--color-line)] px-3 py-1.5 font-mono text-[10px] text-[var(--color-text)] no-underline hover:border-[var(--color-text-dim)]"
         >
           Open the scenarios
         </Link>
         <a
           href="https://www.fbritoferreira.com/research/atc-decision-support/"
-          className="font-mono text-[10px] tracking-widest text-[var(--color-text-dim)] uppercase no-underline hover:text-[var(--color-text)]"
+          className="font-mono text-[10px] text-[var(--color-text-dim)] no-underline hover:text-[var(--color-text)]"
         >
           Read the paper
         </a>

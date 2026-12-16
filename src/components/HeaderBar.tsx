@@ -50,9 +50,9 @@ export function HeaderBar({ state, scenario, onScenario, onSpeed, onReset }: Pro
   const dep = state.flights.filter((f) => f.type === "departure" && f.phase !== "departed").length;
 
   return (
-    <header className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--color-line)] bg-[var(--color-panel-strong)]">
-      <div className="flex items-center gap-5">
-        <div className="font-mono font-bold text-[var(--color-phosphor)] text-lg tracking-wider">
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5 border-b border-[var(--color-line)] bg-[var(--color-panel-strong)]">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <div className="font-mono font-bold text-[var(--color-phosphor)] text-lg whitespace-nowrap">
           {state.sectorId}
         </div>
         <div className="font-mono text-lg text-[var(--color-text)] tabular-nums">
@@ -74,7 +74,7 @@ export function HeaderBar({ state, scenario, onScenario, onSpeed, onReset }: Pro
             </span>
           </div>
         )}
-        <div className="font-mono text-sm text-[var(--color-text-dim)] tracking-wider tabular-nums">
+        <div className="font-mono text-sm text-[var(--color-text-dim)] tabular-nums whitespace-nowrap">
           ARR <span className="text-[var(--color-text)]">{arr}</span>
           <span className="mx-2 opacity-50">·</span>
           DEP <span className="text-[var(--color-text)]">{dep}</span>
@@ -82,17 +82,17 @@ export function HeaderBar({ state, scenario, onScenario, onSpeed, onReset }: Pro
         <SeverityLedger state={state} />
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Link
           to="/live"
-          className="font-mono text-xs px-2.5 py-1.5 border border-[var(--color-line)] rounded text-[var(--color-text-dim)] hover:text-[var(--color-text)] hover:border-[var(--color-text-dim)] no-underline tracking-widest uppercase"
+          className="font-mono text-xs px-2.5 py-1.5 border border-[var(--color-line)] rounded text-[var(--color-text-dim)] hover:text-[var(--color-text)] hover:border-[var(--color-text-dim)] no-underline"
         >
           Live airports
         </Link>
         <Link
           to="/squawks"
           target="_blank"
-          className="font-mono text-xs px-2.5 py-1.5 border border-[var(--color-line)] rounded text-[var(--color-text-dim)] hover:text-[var(--color-text)] hover:border-[var(--color-text-dim)] no-underline tracking-widest uppercase"
+          className="font-mono text-xs px-2.5 py-1.5 border border-[var(--color-line)] rounded text-[var(--color-text-dim)] hover:text-[var(--color-text)] hover:border-[var(--color-text-dim)] no-underline"
           title="Transponder code reference (opens in a new tab)"
         >
           Squawks
@@ -100,7 +100,7 @@ export function HeaderBar({ state, scenario, onScenario, onSpeed, onReset }: Pro
         <ScenarioPicker active={scenario} onSelect={onScenario} />
         {!state.live && (
           <div className="flex items-center gap-1 ml-2">
-            <span className="font-mono text-xs text-[var(--color-text-dim)] tracking-widest uppercase mr-1">
+            <span className="font-mono text-xs text-[var(--color-text-dim)] mr-1">
               Speed
             </span>
             {([0, 1, 2, 4, 8] as SimState["speed"][]).map((s) => (
@@ -123,7 +123,7 @@ export function HeaderBar({ state, scenario, onScenario, onSpeed, onReset }: Pro
         <button
           type="button"
           onClick={onReset}
-          className="font-mono text-xs px-2.5 py-1.5 ml-3 border border-[var(--color-line)] text-[var(--color-text-dim)] hover:text-[var(--color-text)] rounded tracking-widest uppercase"
+          className="font-mono text-xs px-2.5 py-1.5 ml-3 border border-[var(--color-line)] text-[var(--color-text-dim)] hover:text-[var(--color-text)] rounded"
         >
           {state.live ? "Refresh" : "Reset"}
         </button>

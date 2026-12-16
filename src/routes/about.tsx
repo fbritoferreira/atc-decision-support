@@ -21,10 +21,10 @@ function About() {
   return (
     <main className="h-screen overflow-y-auto bg-[var(--color-bg)] text-[var(--color-text)]">
       <div className="mx-auto max-w-3xl px-6 py-12">
-        <div className="mb-3 font-mono text-xs tracking-[0.2em] text-[var(--color-text-dim)] uppercase">
+        <div className="mb-3 font-mono text-xs text-[var(--color-text-dim)]">
           About this prototype
         </div>
-        <h1 className="mb-6 font-mono text-2xl font-bold tracking-wide text-[var(--color-phosphor)]">
+        <h1 className="mb-6 font-mono text-2xl font-bold text-[var(--color-phosphor)]">
           ATC Decision Support
         </h1>
 
@@ -37,7 +37,7 @@ function About() {
         </p>
 
         <div className="panel mb-8 border-[var(--color-warning)] p-4">
-          <div className="mb-2 font-mono text-xs tracking-[0.2em] text-[var(--color-warning)] uppercase">
+          <div className="mb-2 font-mono text-xs text-[var(--color-warning)]">
             Not operational software
           </div>
           <p className="m-0 text-[14px] leading-relaxed text-[var(--color-text-dim)]">
@@ -51,7 +51,7 @@ function About() {
           </p>
         </div>
 
-        <h2 className="mb-3 font-mono text-sm tracking-[0.2em] text-[var(--color-text-dim)] uppercase">
+        <h2 className="mb-3 font-mono text-sm text-[var(--color-text-dim)]">
           What you can do here
         </h2>
         <ul className="mb-8 list-none space-y-2 p-0 text-[14px] leading-relaxed">
@@ -89,7 +89,7 @@ function About() {
           </li>
         </ul>
 
-        <h2 className="mb-3 font-mono text-sm tracking-[0.2em] text-[var(--color-text-dim)] uppercase">
+        <h2 className="mb-3 font-mono text-sm text-[var(--color-text-dim)]">
           Data sources
         </h2>
         <p className="mb-8 text-[14px] leading-relaxed text-[var(--color-text-dim)]">
@@ -108,7 +108,7 @@ function About() {
           published NTSB, ICAO, CIAIAC and ANSV reports.
         </p>
 
-        <h2 className="mb-3 font-mono text-sm tracking-[0.2em] text-[var(--color-text-dim)] uppercase">
+        <h2 className="mb-3 font-mono text-sm text-[var(--color-text-dim)]">
           Author
         </h2>
         <p className="mb-8 text-[14px] leading-relaxed text-[var(--color-text-dim)]">
@@ -148,7 +148,7 @@ function About() {
 
         <Link
           to="/"
-          className="rounded border border-[var(--color-line)] px-3 py-2 font-mono text-xs tracking-widest text-[var(--color-text-dim)] uppercase no-underline hover:text-[var(--color-text)]"
+          className="rounded border border-[var(--color-line)] px-3 py-2 font-mono text-xs text-[var(--color-text-dim)] no-underline hover:text-[var(--color-text)]"
         >
           ← Back to scenarios
         </Link>

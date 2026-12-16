@@ -1,12 +1,62 @@
 import { useEffect, useRef, useState } from "react";
-import type { Flight, Runway, SimState, TrailPoint, Weather } from "#/sim/types";
-import { paletteByIndex, paletteForRunway, type RunwayPalette } from "#/sim/runway-colors";
+import type { Alert, AlertSeverity, Flight, Runway, SimState, TrailPoint, Weather } from "#/sim/types";
 import { Cloud, CloudRain, CloudSnow, Zap } from "lucide-react";
 import { FlightDetailCard } from "./FlightDetailCard";
+import { latLonToLocalNm } from "#/sim/airports";
+import { RUNWAY_ENDS } from "#/sim/runway-ends-data";
 
 type Props = {
   state: SimState;
   highlightedIds: string[];
+  /** Identity of the replay on screen. When it changes the range refits. */
+  fitKey?: string;
+  /** Width in CSS pixels kept clear on the right for the alerts that overlay the scope. */
+  clearRight?: number;
+  /**
+   * Airport reference point of a live picture. With it the scope can show
+   * observed precipitation; a scripted scenario has no real place or time to
+   * fetch weather for, so it passes nothing and gets no such control.
+   */
+  center?: { lat: number; lon: number };
+  /** A real airport: draw its ground layout and its runways at their surveyed positions. */
+  mapIcao?: string;
+};
+
+// Precipitation comes from NOAA's nowCOAST map service: the Multi-Radar
+// Multi-Sensor base reflectivity mosaic, 1 km cells, refreshed about every
+// four minutes, drawn in the Weather Service's standard reflectivity colours
+// (blues below 20 dBZ, greens to 30, yellows to 45, reds to 60, magenta
+// above). Its capabilities document lists fees "NONE" and access constraints
+// "NONE" (read 2026-12-16).
+const PRECIP_URL =
+  "https://nowcoast.noaa.gov/geoserver/weather_radar/wms?service=WMS&version=1.1.1&request=GetMap&layers=base_reflectivity_mosaic&styles=&format=image/png&transparent=true&srs=EPSG:4326&width=1024&height=1024";
+/** Half-width of the fetched square at the widest range, NM. */
+const PRECIP_HALF_NM = 160;
+/**
+ * Half-width of the square to fetch for a given range: three times the range,
+ * so the picture covers a wide canvas beyond the outer ring, and never more
+ * than the widest. Each request is 1024 pixels across, so fetching a smaller
+ * square when zoomed in is what keeps the cells sharp: at 5 NM the image
+ * carries 34 pixels per mile where the fixed 160 NM square carried 3.
+ */
+const precipHalfNm = (rangeNm: number) => Math.min(PRECIP_HALF_NM, Math.max(15, rangeNm * 3));
+const PRECIP_REFRESH_MS = 120_000;
+const inConus = (c: { lat: number; lon: number }) =>
+  c.lat > 24 && c.lat < 50 && c.lon > -125 && c.lon < -66;
+/**
+ * The image is requested as a square in nautical miles about the reference
+ * point: one minute of latitude is one nautical mile, and a minute of
+ * longitude is that times the cosine of the latitude. Drawn as a square on a
+ * plane that treats the same distances as x and y, it lines up with the
+ * traffic without reprojection, to within the error of treating the patch as
+ * flat.
+ */
+export const precipBbox = (c: { lat: number; lon: number }, halfNm = PRECIP_HALF_NM) => {
+  const dLat = halfNm / 60;
+  const dLon = halfNm / (60 * Math.cos((c.lat * Math.PI) / 180));
+  return [c.lon - dLon, c.lat - dLat, c.lon + dLon, c.lat + dLat]
+    .map((n) => n.toFixed(4))
+    .join(",");
 };
 
 type FlightHitbox = {
@@ -29,6 +79,19 @@ const RAD = Math.PI / 180;
 const DEFAULT_RANGE_NM = 25;
 const MIN_RANGE = 3;
 const MAX_RANGE = 80;
+const RANGE_STEPS = [3, 5, 10, 15, 25, 40, 60, 80];
+const SCOPE_BUTTON =
+  "min-w-[30px] rounded-sm border border-[var(--color-line)] px-1.5 py-0.5 text-[var(--color-text-dim)] hover:text-[var(--color-text)]";
+
+// The tightest range, never wider than the default, that still holds every
+// aircraft with a margin. A runway collision replay puts two aircraft within
+// half a mile of the field; at the 25 NM default they were two overlapping
+// boxes in the middle of an empty scope, on the one screen meant to show
+// what the software sees.
+const fitRangeNm = (flights: Flight[]): number => {
+  const far = Math.max(0, ...flights.map((f) => Math.hypot(f.positionNm.x, f.positionNm.y)));
+  return [3, 5, 10, 15].find((r) => r >= far * 1.25) ?? DEFAULT_RANGE_NM;
+};
 const EMERGENCY_SQUAWKS = new Set(["7500", "7600", "7700"]);
 
 const isEmergency = (squawk: string): boolean => EMERGENCY_SQUAWKS.has(squawk);
@@ -40,25 +103,53 @@ const emergencyLabel = (squawk: string): string => {
   return "";
 };
 
-const colorFor = (
-  f: Flight,
-  highlighted: boolean,
-  runways: Runway[],
-): DatablockColor => {
-  if (highlighted) {
-    return { fill: "rgba(239, 68, 68, 0.18)", stroke: "#ef4444", text: "#fecaca" };
+// Colour on the scope means one thing: an alert. Traffic is drawn in a single
+// neutral tone and takes a tier's colour only while an alert names it. The
+// scope used to colour each aircraft by its runway, which spent six hues on
+// information the data block already carries and left none to mean "look
+// here".
+const NEUTRAL: DatablockColor = { fill: "#000000", stroke: "#eceee9", text: "#eceee9" };
+/**
+ * The one alert colour scale. The alert card's text, the aircraft it names
+ * (on the scope and in the strip rail) and the runway it is scoped to all
+ * take the same colour from here, so a red card and a red aircraft are
+ * visibly the same event.
+ */
+export const TIER_COLOR: Record<AlertSeverity, string> = {
+  critical: "#ff453a",
+  warning: "#ffb340",
+  advisory: "#64d2ff",
+  info: "#a3a6a1",
+};
+export const TIER_TAG: Record<AlertSeverity, string> = {
+  critical: "CRIT",
+  warning: "WARN",
+  advisory: "ADV",
+  info: "INFO",
+};
+const TIER_RANK: Record<AlertSeverity, number> = { info: 0, advisory: 1, warning: 2, critical: 3 };
+const SCOPE_LINE = "rgba(150, 153, 148, 0.4)";
+const SCOPE_TEXT = "rgba(170, 173, 168, 0.8)";
+
+/** Worst tier among the alerts naming each aircraft and each runway. */
+export const alertTiers = (alerts: Alert[]) => {
+  const flights = new Map<string, AlertSeverity>();
+  const runways = new Map<string, AlertSeverity>();
+  const raise = (m: Map<string, AlertSeverity>, key: string, sev: AlertSeverity) => {
+    const had = m.get(key);
+    if (!had || TIER_RANK[sev] > TIER_RANK[had]) m.set(key, sev);
+  };
+  for (const a of alerts) {
+    for (const id of a.flightIds) raise(flights, id, a.severity);
+    if (a.runwayId) raise(runways, a.runwayId, a.severity);
   }
-  if (f.assignedRunway) {
-    const p = paletteForRunway(f.assignedRunway, runways);
-    return { fill: p.fill, stroke: p.stroke, text: p.text };
-  }
-  if (f.type === "departure") {
-    return { fill: "rgba(56, 189, 248, 0.06)", stroke: "#38bdf8", text: "#bae6fd" };
-  }
-  if (f.phase === "final") {
-    return { fill: "rgba(251, 191, 36, 0.08)", stroke: "#fbbf24", text: "#fde68a" };
-  }
-  return { fill: "rgba(74, 222, 128, 0.06)", stroke: "#4ade80", text: "#bbf7d0" };
+  return { flights, runways };
+};
+
+const colorFor = (highlighted: boolean, tier: AlertSeverity | undefined): DatablockColor => {
+  if (tier) return { fill: TIER_COLOR[tier], stroke: TIER_COLOR[tier], text: TIER_COLOR[tier] };
+  if (highlighted) return { fill: "#ffffff", stroke: "#ffffff", text: "#ffffff" };
+  return NEUTRAL;
 };
 
 const splitRunwayId = (id: string): [string, string] => {
@@ -70,29 +161,17 @@ const splitRunwayId = (id: string): [string, string] => {
 };
 
 const drawBackground = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
-  const grad = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) / 2);
-  grad.addColorStop(0, "#062028");
-  grad.addColorStop(0.7, "#051419");
-  grad.addColorStop(1, "#020608");
-  ctx.fillStyle = grad;
+  ctx.fillStyle = "#000000";
   ctx.fillRect(0, 0, w, h);
-
-  ctx.strokeStyle = "rgba(74, 222, 128, 0.04)";
-  ctx.lineWidth = 1;
-  const gridStep = 40;
-  for (let x = 0; x <= w; x += gridStep) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, h);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= h; y += gridStep) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(w, y);
-    ctx.stroke();
-  }
 };
+
+// The wall-screen magnification set in styles.css. The canvas is sized in
+// device pixels, so CSS zoom does not reach what is drawn on it: without this
+// the panels grew on a tower-size screen and the data blocks stayed at 9px.
+const displayScale = (): number =>
+  Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue("--display-scale"),
+  ) || 1;
 
 const ringStepFor = (rangeNm: number): number => {
   if (rangeNm <= 6) return 1;
@@ -109,14 +188,13 @@ const drawRangeRings = (
   rangeNm: number,
 ) => {
   const ringStep = ringStepFor(rangeNm);
-  ctx.strokeStyle = "rgba(74, 222, 128, 0.18)";
-  ctx.fillStyle = "rgba(155, 199, 175, 0.55)";
-  ctx.font = "9px 'JetBrains Mono', monospace";
+  ctx.strokeStyle = SCOPE_LINE;
+  ctx.fillStyle = SCOPE_TEXT;
+  ctx.font = "11px 'B612 Mono', monospace";
 
   for (let r = ringStep; r <= rangeNm + 0.001; r += ringStep) {
     const px = r * pxPerNm;
     const last = Math.abs(r - rangeNm) < 0.001;
-    ctx.setLineDash(last ? [] : [2, 4]);
     ctx.lineWidth = last ? 1.2 : 0.8;
     ctx.beginPath();
     ctx.arc(cx, cy, px, 0, Math.PI * 2);
@@ -137,15 +215,15 @@ const drawCompassRose = (
   w: number,
   h: number,
 ) => {
-  ctx.fillStyle = "rgba(190, 240, 215, 0.95)";
-  ctx.font = "bold 13px 'JetBrains Mono', monospace";
+  ctx.fillStyle = SCOPE_TEXT;
+  ctx.font = "12px 'B612 Mono', monospace";
   ctx.textAlign = "center";
   ctx.fillText("N", cx, 14);
   ctx.fillText("S", cx, h - 4);
   ctx.fillText("E", w - 10, cy + 4);
   ctx.fillText("W", 12, cy + 4);
 
-  ctx.strokeStyle = "rgba(74, 222, 128, 0.18)";
+  ctx.strokeStyle = SCOPE_LINE;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(cx - 4, 0);
@@ -161,6 +239,38 @@ const drawCompassRose = (
   ctx.textAlign = "start";
 };
 
+/** Shapes from public/airport-maps, flat [x, y, ...] in NM east and south of the reference point. */
+type GroundMap = { taxiway: number[][]; apron: number[][]; terminal: number[][] };
+
+const tracePath = (ctx: CanvasRenderingContext2D, cx: number, cy: number, pxPerNm: number, pts: number[]) => {
+  ctx.moveTo(cx + pts[0] * pxPerNm, cy + pts[1] * pxPerNm);
+  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(cx + pts[i] * pxPerNm, cy + pts[i + 1] * pxPerNm);
+};
+
+/**
+ * The airport's ground layout in the scope's own tones: aprons a shade above
+ * black, terminals a shade above that, taxiways as thin neutral lines. No
+ * colour, because colour on this scope means an alert.
+ */
+const drawGround = (ctx: CanvasRenderingContext2D, cx: number, cy: number, pxPerNm: number, map: GroundMap) => {
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  for (const p of map.apron) tracePath(ctx, cx, cy, pxPerNm, p);
+  ctx.fillStyle = "#1b1d1f";
+  ctx.fill();
+  ctx.beginPath();
+  for (const p of map.terminal) tracePath(ctx, cx, cy, pxPerNm, p);
+  ctx.fillStyle = "#3b3e41";
+  ctx.fill();
+  ctx.beginPath();
+  for (const p of map.taxiway) tracePath(ctx, cx, cy, pxPerNm, p);
+  ctx.strokeStyle = "rgba(150, 153, 148, 0.75)";
+  ctx.lineWidth = Math.max(0.8, Math.min(3, pxPerNm * 0.012));
+  ctx.stroke();
+  ctx.restore();
+};
+
 const drawRunway = (
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -169,62 +279,73 @@ const drawRunway = (
   rwy: Runway,
   index: number,
   total: number,
-  palette: RunwayPalette,
+  tier: AlertSeverity | undefined,
+  takenLabels: { x: number; y: number }[],
+  ends?: { a: { x: number; y: number }; b: { x: number; y: number } },
 ) => {
   const lengthNm = rwy.lengthFt / 6076;
-  const halfLen = (lengthNm / 2) * pxPerNm;
-  // The aircraft on this canvas are placed by projecting latitude and
-  // longitude about the airport reference point, which is a true-north frame.
-  // Drawing the runway from its MAGNETIC heading therefore rotates the strip
-  // relative to the traffic by the local variation: at KLAX that is 14
-  // degrees, so an aircraft established on the ILS five miles out appeared
-  // more than a mile off the centreline it was tracking. Fourth instance of
-  // the true-versus-magnetic error this project has now found, and the only
-  // one a viewer could see rather than infer.
+  // With surveyed end coordinates the strip is drawn where it lies. Without
+  // them (a scripted scenario) it is drawn through the reference point on its
+  // heading, parallels spread 0.35 NM apart, which is the frame the scenario's
+  // hand-placed traffic was authored in.
   //
-  // Scenario runways carry no true course and fall back to the magnetic value,
-  // which is also the frame their hand-placed positions were authored in, so
-  // the scenario picture is unchanged.
-  const headingRad = ((rwy.trueCourseDeg ?? rwy.headingDeg) - 90) * RAD;
-  const perpRad = headingRad + Math.PI / 2;
-  const offsetNm = (index - (total - 1) / 2) * 0.35;
-  const offsetPx = offsetNm * pxPerNm;
-  const ox = Math.cos(perpRad) * offsetPx;
-  const oy = Math.sin(perpRad) * offsetPx;
-
+  // The fallback heading prefers the TRUE course: traffic is projected in a
+  // true-north frame, and a strip drawn on its magnetic heading sits rotated
+  // from it by the local variation, 14 degrees at KLAX.
+  let headingRad = ((rwy.trueCourseDeg ?? rwy.headingDeg) - 90) * RAD;
+  let halfLen = (lengthNm / 2) * pxPerNm;
+  let ox = Math.cos(headingRad + Math.PI / 2) * (index - (total - 1) / 2) * 0.35 * pxPerNm;
+  let oy = Math.sin(headingRad + Math.PI / 2) * (index - (total - 1) / 2) * 0.35 * pxPerNm;
+  if (ends) {
+    const dx = ends.b.x - ends.a.x;
+    const dy = ends.b.y - ends.a.y;
+    headingRad = Math.atan2(dy, dx);
+    halfLen = (Math.hypot(dx, dy) / 2) * pxPerNm;
+    ox = ((ends.a.x + ends.b.x) / 2) * pxPerNm;
+    oy = ((ends.a.y + ends.b.y) / 2) * pxPerNm;
+  }
   const ax = cx + ox - Math.cos(headingRad) * halfLen;
   const ay = cy + oy - Math.sin(headingRad) * halfLen;
   const bx = cx + ox + Math.cos(headingRad) * halfLen;
   const by = cy + oy + Math.sin(headingRad) * halfLen;
 
-  const width = Math.max(3, pxPerNm * 0.05);
+  // An outline, the way a tower display draws a runway, in the scope's
+  // neutral line colour. It takes a tier's colour only while an alert is
+  // scoped to it.
+  const width = Math.max(5, pxPerNm * 0.05);
   ctx.save();
   ctx.translate(cx + ox, cy + oy);
   ctx.rotate(headingRad);
-  ctx.fillStyle = palette.stroke;
-  ctx.shadowColor = palette.glow;
-  ctx.shadowBlur = 10;
+  ctx.fillStyle = "#000000";
   ctx.fillRect(-halfLen, -width / 2, halfLen * 2, width);
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = "#0a1518";
-  ctx.lineWidth = 0.6;
-  ctx.beginPath();
-  for (let i = -halfLen + 6; i < halfLen - 6; i += 6) {
-    ctx.moveTo(i, -width / 2);
-    ctx.lineTo(i, width / 2);
-  }
-  ctx.stroke();
+  ctx.strokeStyle = tier ? TIER_COLOR[tier] : "rgba(170, 173, 168, 0.9)";
+  ctx.lineWidth = tier ? 2.5 : 1.2;
+  ctx.strokeRect(-halfLen, -width / 2, halfLen * 2, width);
   ctx.restore();
 
   const [aEnd, bEnd] = splitRunwayId(rwy.id);
   const labelOffset = 14;
-  ctx.font = "bold 9px 'JetBrains Mono', monospace";
-  ctx.fillStyle = palette.text;
+  ctx.font = "bold 11px 'B612 Mono', monospace";
+  ctx.fillStyle = tier ? TIER_COLOR[tier] : SCOPE_TEXT;
   ctx.textAlign = "center";
 
+  // Parallel runways end within a few pixels of each other at tower range,
+  // so their end labels were printed on top of one another ("28L" over
+  // "28R"). A label that would land on one already drawn is pushed further
+  // out along its own runway's axis until it is clear.
   const drawEndLabel = (x: number, y: number, label: string, dirRad: number) => {
-    const lx = x + Math.cos(dirRad) * labelOffset;
-    const ly = y + Math.sin(dirRad) * labelOffset + 3;
+    let lx = 0;
+    let ly = 0;
+    for (let step = 0; step < 4; step++) {
+      const off = labelOffset + step * 11;
+      lx = x + Math.cos(dirRad) * off;
+      ly = y + Math.sin(dirRad) * off + 3;
+      const clash = takenLabels.some(
+        (t) => Math.abs(t.x - lx) < 22 && Math.abs(t.y - ly) < 10,
+      );
+      if (!clash) break;
+    }
+    takenLabels.push({ x: lx, y: ly });
     ctx.fillText(label, lx, ly);
   };
 
@@ -240,6 +361,7 @@ type PlaneLayout = {
   clamped: boolean;
   highlighted: boolean;
   emergency: boolean;
+  tier: AlertSeverity | undefined;
   color: DatablockColor;
   line1: string;
   line2: string;
@@ -261,6 +383,19 @@ const CANDIDATE_OFFSETS = [
   { dx: -14, dy: -28, leftAnchor: true },
   { dx: -14, dy: 0, leftAnchor: true },
   { dx: -14, dy: 14, leftAnchor: true },
+  // Outer ring, tried only when every position above collides. Aircraft
+  // parked or taxiing on the field sit within a few pixels of each other at
+  // tower range, and eight positions around one point were not enough: three
+  // blocks printed on top of one another. The leader line already joins a
+  // block to its target, so a block can stand off further and stay readable.
+  { dx: 44, dy: -58 },
+  { dx: 44, dy: 34 },
+  { dx: -44, dy: -58, leftAnchor: true },
+  { dx: -44, dy: 34, leftAnchor: true },
+  { dx: 0, dy: -72 },
+  { dx: 0, dy: 52 },
+  { dx: 90, dy: -12 },
+  { dx: -90, dy: -12, leftAnchor: true },
 ] as const;
 
 const candidateForPlane = (
@@ -291,6 +426,8 @@ const placeBlocks = (
   layouts: PlaneLayout[],
   canvasW: number,
   canvasH: number,
+  // Fixed things a block must not cover: the runway-end labels.
+  obstacles: { x: number; y: number; w: number; h: number }[],
 ): Placed[] => {
   const placed: Placed[] = [];
   const sorted = [...layouts].sort((a, b) => {
@@ -324,6 +461,16 @@ const placeBlocks = (
       for (const p of placed) {
         const r2 = { x: p.blockX, y: p.blockY, w: p.blockW, h: p.blockH };
         if (rectsOverlap(rect, r2)) overlapPenalty += 100;
+      }
+      for (const o of obstacles) {
+        if (rectsOverlap(rect, o)) overlapPenalty += 40;
+      }
+      // A block must not sit on another aircraft's symbol: zoomed in on a
+      // runway, one block covered the second aircraft of the pair in conflict.
+      for (const other of layouts) {
+        if (other === layout) continue;
+        const symbol = { x: other.px - 7, y: other.py - 7, w: 14, h: 14 };
+        if (rectsOverlap(rect, symbol)) overlapPenalty += 60;
       }
       const score = overlapPenalty + offCanvasPenalty * 0.5;
       if (!best || score < best.score) {
@@ -377,7 +524,7 @@ const computeLayout = (
   rangeNm: number,
   f: Flight,
   highlighted: boolean,
-  runways: Runway[],
+  tier: AlertSeverity | undefined,
 ): PlaneLayout | null => {
   let { x, y } = { x: f.positionNm.x, y: f.positionNm.y };
   const distNm = Math.hypot(x, y);
@@ -393,14 +540,14 @@ const computeLayout = (
   const emergency = isEmergency(f.squawk);
   const color = emergency
     ? { fill: "rgba(239, 68, 68, 0.25)", stroke: "#ef4444", text: "#fecaca" }
-    : colorFor(f, highlighted, runways);
+    : colorFor(highlighted, tier);
   const line1 = f.callsign;
   const altFl = String(Math.round(f.altitudeFt / 100)).padStart(3, "0");
   const spd = String(Math.round(f.speedKts)).padStart(3, "0");
   const line2 = `${f.aircraft} ${altFl} ${spd}`;
-  ctx.font = "bold 12px 'JetBrains Mono', monospace";
+  ctx.font = "bold 14px 'B612 Mono', monospace";
   const w1 = ctx.measureText(line1).width;
-  ctx.font = "11px 'JetBrains Mono', monospace";
+  ctx.font = "13px 'B612 Mono', monospace";
   const w2 = ctx.measureText(line2).width;
   const blockW = Math.max(w1, w2) + 8;
   return {
@@ -410,11 +557,12 @@ const computeLayout = (
     clamped,
     highlighted,
     emergency,
+    tier,
     color,
     line1,
     line2,
     blockW,
-    blockH: 30,
+    blockH: 34,
   };
 };
 
@@ -425,8 +573,8 @@ const drawClampedIndicator = (
   px: number,
   py: number,
 ) => {
-  ctx.strokeStyle = "rgba(155, 199, 175, 0.35)";
-  ctx.fillStyle = "rgba(155, 199, 175, 0.6)";
+  ctx.strokeStyle = "rgba(170, 173, 168, 0.35)";
+  ctx.fillStyle = "rgba(170, 173, 168, 0.6)";
   ctx.lineWidth = 1;
   const rad = Math.atan2(py - cy, px - cx);
   ctx.beginPath();
@@ -443,10 +591,9 @@ const drawPlaneSymbol = (
   flashOn: boolean,
 ) => {
   const { px, py, color, highlighted, emergency, flight } = layout;
+  ctx.lineWidth = 1;
   ctx.fillStyle = color.stroke;
   ctx.strokeStyle = color.stroke;
-  ctx.shadowColor = color.stroke;
-  ctx.shadowBlur = emergency ? (flashOn ? 22 : 8) : highlighted ? 14 : 6;
 
   if (emergency) {
     ctx.save();
@@ -456,11 +603,14 @@ const drawPlaneSymbol = (
     ctx.arc(px, py, flashOn ? 16 : 12, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
-    ctx.fillRect(px - 4, py - 4, 8, 8);
+    ctx.fillRect(px - 5, py - 5, 10, 10);
   } else {
-    ctx.fillRect(px - 2.5, py - 2.5, 5, 5);
+    // Hollow for ordinary traffic, solid while an alert names the aircraft.
+    ctx.fillStyle = layout.tier ? color.stroke : "#000000";
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(px - 4.5, py - 4.5, 9, 9);
+    ctx.strokeRect(px - 4.5, py - 4.5, 9, 9);
   }
-  ctx.shadowBlur = 0;
 
   const speedScale = Math.max(8, Math.min(24, flight.speedKts / 14));
   const hdgRad = (flight.headingDeg - 90) * RAD;
@@ -487,36 +637,35 @@ const drawDatablock = (
   const leaderEndY = isAbove ? blockY + blockH : blockY;
 
   ctx.strokeStyle = color.stroke;
-  ctx.lineWidth = highlighted ? 1.2 : 0.6;
+  ctx.globalAlpha = 0.7;
+  ctx.lineWidth = highlighted ? 1.4 : 0.8;
   ctx.beginPath();
   ctx.moveTo(leaderStartX, py);
   ctx.lineTo(leaderEndX, leaderEndY);
   ctx.stroke();
+  ctx.globalAlpha = 1;
 
-  ctx.fillStyle = color.fill;
+  // No box: two lines of text on black, as a tower display sets a data
+  // block. A patch of black behind them keeps a ring or a rain cell from
+  // running through the characters.
+  ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
   ctx.fillRect(blockX, blockY, blockW, blockH);
-  ctx.strokeRect(blockX, blockY, blockW, blockH);
-
   ctx.fillStyle = color.text;
-  ctx.font = "bold 12px 'JetBrains Mono', monospace";
-  ctx.fillText(line1, blockX + 4, blockY + 12);
-  ctx.font = "11px 'JetBrains Mono', monospace";
-  ctx.fillStyle = color.stroke;
-  ctx.fillText(line2, blockX + 4, blockY + 25);
+  ctx.font = "bold 14px 'B612 Mono', monospace";
+  ctx.fillText(line1, blockX + 4, blockY + 14);
+  ctx.font = "13px 'B612 Mono', monospace";
+  ctx.fillText(line2, blockX + 4, blockY + 29);
+  if (layout.tier && !emergency) {
+    ctx.font = "bold 11px 'B612 Mono', monospace";
+    ctx.fillText(TIER_TAG[layout.tier], blockX + 4, blockY - 3);
+  }
 
   if (emergency) {
     const label = emergencyLabel(flight.squawk);
-    ctx.font = "bold 11px 'JetBrains Mono', monospace";
+    ctx.font = "bold 11px 'B612 Mono', monospace";
     ctx.fillStyle = flashOn ? "#ef4444" : "rgba(239, 68, 68, 0.55)";
     ctx.fillText(`⚠ ${label} ${flight.squawk}`, blockX + 4, blockY - 4);
   }
-};
-
-const conditionColor: Record<Weather["condition"], string> = {
-  VFR: "#4ade80",
-  MVFR: "#38bdf8",
-  IFR: "#fbbf24",
-  LIFR: "#ef4444",
 };
 
 const drawWeatherLayer = (
@@ -533,8 +682,8 @@ const drawWeatherLayer = (
   const headLen = 9;
   const tailX = cx + Math.cos(fromRad) * lineLen;
   const tailY = cy + Math.sin(fromRad) * lineLen;
-  ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
-  ctx.shadowColor = "rgba(56, 189, 248, 0.6)";
+  ctx.strokeStyle = "rgba(236, 238, 233, 0.75)";
+  ctx.shadowColor = "rgba(0, 0, 0, 0)";
   ctx.shadowBlur = 6;
   ctx.lineWidth = 1.4;
   ctx.beginPath();
@@ -545,7 +694,7 @@ const drawWeatherLayer = (
   const arrowRad = fromRad + Math.PI;
   const headBaseX = cx + Math.cos(arrowRad) * (lineLen * 0.18);
   const headBaseY = cy + Math.sin(arrowRad) * (lineLen * 0.18);
-  ctx.fillStyle = "rgba(56, 189, 248, 0.85)";
+  ctx.fillStyle = "rgba(236, 238, 233, 0.9)";
   ctx.beginPath();
   ctx.moveTo(cx, cy);
   ctx.lineTo(
@@ -560,8 +709,8 @@ const drawWeatherLayer = (
   ctx.fill();
   ctx.shadowBlur = 0;
 
-  ctx.font = "bold 10px 'JetBrains Mono', monospace";
-  ctx.fillStyle = "rgba(186, 230, 253, 0.95)";
+  ctx.font = "bold 10px 'B612 Mono', monospace";
+  ctx.fillStyle = "rgba(236, 238, 233, 0.95)";
   const labelX = tailX + Math.cos(fromRad) * 12;
   const labelY = tailY + Math.sin(fromRad) * 12 + 3;
   // Marked T because it is true-referenced and sits beside magnetic runway
@@ -577,52 +726,83 @@ const drawWeatherLayer = (
     : `${String(weather.windDirDeg).padStart(3, "0")}°T/${weather.windKts}`;
   ctx.fillText(windLabel, labelX - 30, labelY);
 
-  const boxX = 14;
-  const boxY = 14;
-  const boxW = 168;
-  const boxH = 78;
-  ctx.fillStyle = "rgba(6, 32, 40, 0.86)";
-  ctx.strokeStyle = "rgba(56, 189, 248, 0.5)";
-  ctx.lineWidth = 1;
-  ctx.fillRect(boxX, boxY, boxW, boxH);
-  ctx.strokeRect(boxX, boxY, boxW, boxH);
-
-  ctx.font = "9px 'JetBrains Mono', monospace";
-  ctx.fillStyle = "rgba(155, 199, 175, 0.6)";
-  ctx.fillText("WEATHER OVERLAY", boxX + 8, boxY + 14);
-
-  ctx.font = "bold 14px 'JetBrains Mono', monospace";
-  ctx.fillStyle = conditionColor[weather.condition];
-  // A METAR without a flight category is recorded as VFR, and drawing that the
-  // same as a reported VFR is the defect this project keeps finding: an
-  // invented value rendered like a measured one. The marker is the whole cost.
-  ctx.fillText(
-    weather.conditionObserved === false
-      ? `${weather.condition} (assumed)`
-      : weather.condition,
-    boxX + 8,
-    boxY + 32,
-  );
-
-  ctx.font = "10px 'JetBrains Mono', monospace";
-  ctx.fillStyle = "rgba(200, 224, 220, 0.85)";
-  ctx.fillText(`WIND ${windLabel}`, boxX + 8, boxY + 48);
-  ctx.fillText(`VIS  ${weather.visibilityNm}NM`, boxX + 8, boxY + 60);
-  ctx.fillText(
-    `CEIL ${weather.ceilingFt >= 12000 ? "—" : weather.ceilingFt + "ft"}`,
-    boxX + 8,
-    boxY + 72,
-  );
 };
 
-export function RadarMap({ state, highlightedIds }: Props) {
+export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center, mapIcao }: Props) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const ref = useRef<HTMLCanvasElement | null>(null);
   const hitboxesRef = useRef<FlightHitbox[]>([]);
   const [rangeNm, setRangeNm] = useState(DEFAULT_RANGE_NM);
+  // Refit when a different replay is loaded, not on every tick: the range is
+  // the controller's to set once the picture is up.
+  useEffect(() => {
+    if (fitKey !== undefined) setRangeNm(fitRangeNm(state.flights));
+    // Keyed on the replay alone, on purpose.
+  }, [fitKey]);
   const [weatherOn, setWeatherOn] = useState(false);
+  const canShowPrecip = center !== undefined && inConus(center);
+  const [precipOn, setPrecipOn] = useState(false);
+  const halfNm = precipHalfNm(rangeNm);
+  // The image, when it was fetched, and whether the last fetch failed. Kept in
+  // state so a new image redraws the scope.
+  const [precip, setPrecip] = useState<{ img: HTMLImageElement; at: Date; halfNm: number } | "failed" | null>(null);
+  useEffect(() => {
+    if (!precipOn || !center || !canShowPrecip) {
+      setPrecip(null);
+      return;
+    }
+    let live = true;
+    const load = () => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => live && setPrecip({ img, at: new Date(), halfNm });
+      img.onerror = () => live && setPrecip("failed");
+      // The timestamp defeats the two-minute cache so a refresh is a new image.
+      img.src = `${PRECIP_URL}&bbox=${precipBbox(center, halfNm)}&_=${Date.now()}`;
+    };
+    load();
+    const id = setInterval(load, PRECIP_REFRESH_MS);
+    return () => {
+      live = false;
+      clearInterval(id);
+    };
+    // Keyed on the coordinates, not the object, which is new on every render.
+  }, [precipOn, canShowPrecip, center?.lat, center?.lon, halfNm]);
   const [selected, setSelected] = useState<{ flight: Flight; pos: { x: number; y: number } } | null>(null);
   const [flashOn, setFlashOn] = useState(false);
+  // The whole display is magnified to fit the window: designed at 1600 by
+  // 900, scaled by whichever of width and height is the tighter fit, between
+  // 0.7 and 3. The stylesheet's stepped values are what shows before this
+  // runs. Each resize also redraws the canvas, which otherwise repaints only
+  // when the traffic changes.
+  const [, setResized] = useState(0);
+  useEffect(() => {
+    const fit = () => {
+      // Below 1024 wide the layout stacks and scrolls and is not magnified.
+      const scale =
+        window.innerWidth < 1024
+          ? 1
+          : Math.max(0.7, Math.min(3, window.innerWidth / 1600, window.innerHeight / 900));
+      document.documentElement.style.setProperty("--display-scale", scale.toFixed(3));
+      setResized((n) => n + 1);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+  const [ground, setGround] = useState<GroundMap | null>(null);
+  useEffect(() => {
+    setGround(null);
+    if (!mapIcao) return;
+    let live = true;
+    fetch(`/airport-maps/${mapIcao}.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((m: GroundMap | null) => live && setGround(m))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [mapIcao]);
 
   const hasEmergency = state.flights.some((f) => isEmergency(f.squawk));
 
@@ -641,30 +821,53 @@ export function RadarMap({ state, highlightedIds }: Props) {
     canvas.height = rect.height * dpr;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.scale(dpr, dpr);
+    const zoom = displayScale();
+    ctx.scale(dpr * zoom, dpr * zoom);
 
-    const w = rect.width;
-    const h = rect.height;
-    const cx = w / 2;
+    const w = rect.width / zoom;
+    const h = rect.height / zoom;
+    // The alerts sit over the right-hand side of the scope. Centre the picture
+    // in what is left of it, as far as that costs the scope no size, so the
+    // airport and the traffic around it are not under the alert cards. The
+    // shift depends on the canvas alone, not on whether an alert is showing:
+    // a picture that jumped sideways when one was raised would be worse.
+    const inset = Math.max(0, Math.min(clearRight, w - h));
+    const cx = (w - inset) / 2;
     const cy = h / 2;
-    const radius = Math.min(w, h) / 2 - 16;
+    const radius = Math.min(w - inset, h) / 2 - 16;
+    // Before layout the canvas has no height; an arc of negative radius throws.
+    if (radius <= 0) return;
     const pxPerNm = radius / rangeNm;
 
     drawBackground(ctx, w, h);
+    if (precip && precip !== "failed") {
+      // Under the rings, runways and traffic. Alerted aircraft keep a black
+      // patch behind their labels, so a red cell cannot hide a red alert.
+      // Sized by the square this image was fetched for, not the one the
+      // current range asks for: after a zoom the old picture stays correctly
+      // placed until the sharper one arrives.
+      const half = precip.halfNm * pxPerNm;
+      ctx.save();
+      ctx.globalAlpha = 0.65;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(precip.img, cx - half, cy - half, half * 2, half * 2);
+      ctx.restore();
+    }
     drawRangeRings(ctx, cx, cy, pxPerNm, rangeNm);
     drawCompassRose(ctx, cx, cy, w, h);
 
+    // Seeded with the reference-point label so runway ends avoid it too.
+    const takenLabels = [{ x: cx + 14, y: cy - 6 }];
+    const tiers = alertTiers(state.alerts);
+    if (ground) drawGround(ctx, cx, cy, pxPerNm, ground);
+    const surveyed = mapIcao && center ? RUNWAY_ENDS[mapIcao] : undefined;
     state.runways.forEach((rwy, i) => {
-      drawRunway(ctx, cx, cy, pxPerNm, rwy, i, state.runways.length, paletteByIndex(i));
+      const e = surveyed?.[rwy.id];
+      const ends = e && center
+        ? { a: latLonToLocalNm(e.leLat, e.leLon, center), b: latLonToLocalNm(e.heLat, e.heLon, center) }
+        : undefined;
+      drawRunway(ctx, cx, cy, pxPerNm, rwy, i, state.runways.length, tiers.runways.get(rwy.id), takenLabels, ends);
     });
-
-    ctx.fillStyle = "rgba(74, 222, 128, 0.85)";
-    ctx.beginPath();
-    ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.font = "8px 'JetBrains Mono', monospace";
-    ctx.fillStyle = "rgba(155, 199, 175, 0.65)";
-    ctx.fillText("ARP", cx + 6, cy - 6);
 
     const arrivals = state.flights.filter((f) => f.type === "arrival");
     const departures = state.flights.filter((f) => f.type === "departure");
@@ -673,7 +876,7 @@ export function RadarMap({ state, highlightedIds }: Props) {
     for (const f of all) {
       const trail = state.trails[f.id];
       if (trail && trail.length > 1) {
-        const baseColor = colorFor(f, false, state.runways).stroke;
+        const baseColor = colorFor(false, tiers.flights.get(f.id)).stroke;
         drawTrail(ctx, cx, cy, pxPerNm, trail, baseColor);
       }
     }
@@ -688,7 +891,7 @@ export function RadarMap({ state, highlightedIds }: Props) {
         rangeNm,
         f,
         highlightedIds.includes(f.id),
-        state.runways,
+        tiers.flights.get(f.id),
       );
       if (!layout) continue;
       if (layout.clamped) {
@@ -698,7 +901,13 @@ export function RadarMap({ state, highlightedIds }: Props) {
       }
     }
 
-    const placed = placeBlocks(visibleLayouts, w, h);
+    const placed = placeBlocks(
+      visibleLayouts,
+      w,
+      h,
+      // Label positions are text centres; a runway-end label is about 20 by 10.
+      takenLabels.slice(1).map((t) => ({ x: t.x - 11, y: t.y - 9, w: 22, h: 11 })),
+    );
     const hits: FlightHitbox[] = [];
     for (const p of placed) {
       drawPlaneSymbol(ctx, p, flashOn);
@@ -731,10 +940,7 @@ export function RadarMap({ state, highlightedIds }: Props) {
       }
     }
 
-    ctx.strokeStyle = "rgba(74, 222, 128, 0.25)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
-  }, [state, highlightedIds, rangeNm, weatherOn, flashOn]);
+  });
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -776,8 +982,8 @@ export function RadarMap({ state, highlightedIds }: Props) {
     const canvas = ref.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const x = (e.clientX - rect.left) / displayScale();
+    const y = (e.clientY - rect.top) / displayScale();
     const hit = findHit(x, y);
     if (hit) {
       const flight = state.flights.find((f) => f.id === hit.id);
@@ -793,8 +999,8 @@ export function RadarMap({ state, highlightedIds }: Props) {
     const canvas = ref.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const x = (e.clientX - rect.left) / displayScale();
+    const y = (e.clientY - rect.top) / displayScale();
     canvas.style.cursor = findHit(x, y) ? "pointer" : "crosshair";
   };
 
@@ -820,45 +1026,7 @@ export function RadarMap({ state, highlightedIds }: Props) {
           : Cloud;
 
   return (
-    <div className="panel flex-1 flex flex-col min-h-0">
-      <div className="panel-header flex items-center justify-between">
-        <span>Radar — {state.sectorId}</span>
-        <div className="flex items-center gap-2 normal-case tracking-normal">
-          <button
-            type="button"
-            onClick={() => setWeatherOn((v) => !v)}
-            className={`flex items-center gap-1 font-mono text-[10px] px-2 py-0.5 border rounded ${
-              weatherOn
-                ? "border-[var(--color-cyan)] text-[var(--color-cyan)] bg-[var(--color-cyan)]/10"
-                : "border-[var(--color-line)] text-[var(--color-text-dim)] hover:text-[var(--color-text)]"
-            }`}
-            title="Toggle weather overlay"
-          >
-            <PrecipIcon size={11} />
-            WX
-          </button>
-          <span className="font-mono text-[10px] text-[var(--color-text-dim)] ml-2">
-            RANGE {rangeNm.toFixed(rangeNm < 10 ? 1 : 0)} NM
-          </span>
-          {[10, 25, 40].map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => setRangeNm(r)}
-              className={`font-mono text-[10px] px-1.5 py-0.5 border rounded ${
-                Math.abs(rangeNm - r) < 0.01
-                  ? "border-[var(--color-phosphor)] text-[var(--color-phosphor)]"
-                  : "border-[var(--color-line)] text-[var(--color-text-dim)] hover:text-[var(--color-text)]"
-              }`}
-            >
-              {r}
-            </button>
-          ))}
-          <span className="font-mono text-[9px] text-[var(--color-text-dim)] ml-2">
-            scroll to zoom
-          </span>
-        </div>
-      </div>
+    <div className="flex min-h-0 flex-1 flex-col">
       <div ref={wrapRef} className="radar-canvas flex-1 relative overflow-hidden">
         <canvas
           ref={ref}
@@ -875,6 +1043,96 @@ export function RadarMap({ state, highlightedIds }: Props) {
             onClose={() => setSelected(null)}
           />
         )}
+        {/* Range and weather controls sit on the scope, bottom left, where
+            they cost the picture no height. The buttons step through fixed
+            ranges; the wheel still zooms continuously. */}
+        <div className="panel absolute bottom-3 left-3 flex items-center gap-1 px-2 py-1.5 font-mono text-[12px]">
+          <button
+            type="button"
+            aria-label="Zoom out"
+            onClick={() => setRangeNm((r) => RANGE_STEPS.find((x) => x > r + 0.01) ?? MAX_RANGE)}
+            className={SCOPE_BUTTON}
+          >
+            −
+          </button>
+          <span className="min-w-[5.5ch] px-1 text-center text-[var(--color-text)] tabular-nums">
+            {rangeNm.toFixed(rangeNm < 10 ? 1 : 0)} NM
+          </span>
+          <button
+            type="button"
+            aria-label="Zoom in"
+            onClick={() =>
+              setRangeNm((r) => RANGE_STEPS.filter((x) => x < r - 0.01).pop() ?? MIN_RANGE)
+            }
+            className={SCOPE_BUTTON}
+          >
+            +
+          </button>
+          {[5, 10, 25, 40].map((r) => (
+            <button
+              key={r}
+              type="button"
+              aria-pressed={Math.abs(rangeNm - r) < 0.01}
+              onClick={() => setRangeNm(r)}
+              className={`${SCOPE_BUTTON} aria-pressed:border-[var(--color-phosphor)] aria-pressed:text-[var(--color-phosphor)]`}
+            >
+              {r}
+            </button>
+          ))}
+          <button
+            type="button"
+            aria-pressed={weatherOn}
+            onClick={() => setWeatherOn((v) => !v)}
+            title="Show or hide the weather overlay"
+            className={`${SCOPE_BUTTON} ml-1 flex items-center gap-1 aria-pressed:border-[var(--color-text)] aria-pressed:text-[var(--color-text)]`}
+          >
+            <PrecipIcon size={12} />
+            Weather
+          </button>
+          {/* The observation in words, beside the button that draws the wind
+              arrow. It was a box on the canvas, which the screen's title
+              plate covered. A category the report did not state is marked,
+              so an invented value is never shown like a measured one. A live
+              screen already carries this on the line under the scope. */}
+          {weatherOn && !center && (
+            <span className="px-1 font-mono text-[12px] text-[var(--color-text)]">
+              vis {state.weather.visibilityNm} NM, ceiling{" "}
+              {state.weather.ceilingFt >= 12000 ? "none" : `${state.weather.ceilingFt} ft`},{" "}
+              {state.weather.conditionObserved === false
+                ? `${state.weather.condition} (assumed)`
+                : state.weather.condition}
+            </span>
+          )}
+          {canShowPrecip && (
+            <button
+              type="button"
+              aria-pressed={precipOn}
+              onClick={() => setPrecipOn((v) => !v)}
+              title="Show or hide observed precipitation from NOAA weather radar"
+              className={`${SCOPE_BUTTON} flex items-center gap-1 aria-pressed:border-[var(--color-text)] aria-pressed:text-[var(--color-text)]`}
+            >
+              <CloudRain size={12} />
+              <span className="whitespace-nowrap">Rain radar</span>
+            </button>
+          )}
+          {precipOn && precip && (
+            <span className="px-1 text-[11px] whitespace-nowrap text-[var(--color-text-dim)]">
+              {precip === "failed"
+                ? "NOAA radar image unavailable"
+                : `NOAA radar, ${precip.at.toISOString().slice(11, 16)}Z`}
+            </span>
+          )}
+          {ground && (
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+              className="px-1 text-[11px] whitespace-nowrap text-[var(--color-text-dim)]"
+            >
+              Map © OpenStreetMap contributors
+            </a>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import { GROUND_CONTROL_CATEGORIES } from "#/sim/rules";
+import type { ReactNode } from "react";
 import type { Alert, AlertSeverity, TrackedAlert } from "#/sim/types";
 
 type Props = {
@@ -10,6 +11,12 @@ type Props = {
    * vanishing — the visible half of the flicker suppression in lifecycle.ts.
    */
   tracked?: TrackedAlert[];
+  /**
+   * Shown under the nominal message when there is nothing to list. The
+   * scenario page uses it to point a first-time visitor at a replay that
+   * does raise an alert; a silent display is otherwise all they see.
+   */
+  empty?: ReactNode;
 };
 
 // Severity is encoded three ways at once — rail colour, text tag, and for
@@ -55,36 +62,36 @@ function AlertCard({
           >
             {sev.tag}
           </span>
-          <span className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--color-text-dim)]">
-            {a.category.replace(/-/g, " ")}
+          <span className="font-mono text-xs text-[var(--color-text-dim)]">
+            {a.category.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())}
           </span>
           {a.lookaheadMin !== undefined && (
-            <span className="font-mono text-xs px-1.5 py-0.5 border border-[var(--color-text-dim)] rounded-sm text-[var(--color-text-dim)] tracking-wider">
+            <span className="font-mono text-xs px-1.5 py-0.5 border border-[var(--color-text-dim)] rounded-sm text-[var(--color-text-dim)]">
               +{a.lookaheadMin} MIN
             </span>
           )}
           {clearing && (
-            <span className="font-mono text-xs px-1.5 py-0.5 border border-[var(--color-text-dim)] rounded-sm text-[var(--color-text-dim)] tracking-wider">
+            <span className="font-mono text-xs px-1.5 py-0.5 border border-[var(--color-text-dim)] rounded-sm text-[var(--color-text-dim)]">
               CLEARING
             </span>
           )}
         </div>
-        <div className="text-[15px] font-semibold text-[var(--color-text)] leading-snug mb-1">
+        <div className="text-[15px] font-semibold leading-snug mb-1" style={{ color: sev.color }}>
           {a.title}
         </div>
         <div className="font-mono text-[13px] text-[var(--color-text-dim)] tabular-nums mb-2">
           {a.detail}
         </div>
         <div className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-[13px] leading-snug">
-          <span className="font-mono text-xs tracking-[0.14em] text-[var(--color-text-dim)] pt-0.5">
-            REASON
+          <span className="font-mono text-xs text-[var(--color-text-dim)] pt-0.5">
+            Why
           </span>
           <span className="text-[var(--color-text-dim)]">{a.reason}</span>
           <span
-            className="font-mono text-xs tracking-[0.14em] pt-0.5"
+            className="font-mono text-xs pt-0.5"
             style={{ color: sev.color }}
           >
-            ACTION
+            Do
           </span>
           <span className="text-[var(--color-text)]">{a.suggestedAction}</span>
         </div>
@@ -93,7 +100,7 @@ function AlertCard({
   );
 }
 
-export function AlertsSidebar({ alerts, onHover, tracked }: Props) {
+export function AlertsSidebar({ alerts, onHover, tracked, empty }: Props) {
   // Alerts inside their grace period: detectors have stopped emitting them,
   // but they are not yet gone. Shown dimmed so a resolving condition fades
   // instead of blinking out.
@@ -102,8 +109,13 @@ export function AlertsSidebar({ alerts, onHover, tracked }: Props) {
   const tower = alerts.filter((a) => !GROUND_CONTROL_CATEGORIES.has(a.category));
   const ground = alerts.filter((a) => GROUND_CONTROL_CATEGORIES.has(a.category));
 
+  // An empty list takes no room: the corner of the scope it sits over stays
+  // clear until an alert is raised. The scenario page passes `empty` to keep
+  // its pointer to the accident replays there instead.
+  if (alerts.length === 0 && clearing.length === 0 && !empty) return null;
+
   return (
-    <aside className="panel w-[400px] shrink-0 flex flex-col min-h-0">
+    <aside className="panel flex max-h-full w-full flex-col min-h-0">
       <div className="panel-header flex items-center justify-between">
         <span>Alerts</span>
         <span className="font-mono tabular-nums">{tower.length}</span>
@@ -112,12 +124,13 @@ export function AlertsSidebar({ alerts, onHover, tracked }: Props) {
       <div className="flex-1 overflow-y-auto">
         {alerts.length === 0 && clearing.length === 0 && (
           <div className="p-6 text-center">
-            <div className="font-mono text-sm tracking-[0.2em] text-[var(--color-phosphor)] mb-2">
+            <div className="font-mono text-sm text-[var(--color-phosphor)] mb-2">
               SECTOR NOMINAL
             </div>
             <div className="text-[13px] text-[var(--color-text-dim)]">
               No alerts. All monitored separations inside limits.
             </div>
+            {empty}
           </div>
         )}
         {tower.map((a) => (

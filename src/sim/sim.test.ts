@@ -5,6 +5,7 @@
 // pins the ACTUAL behaviour and is labelled as such, rather than being written
 // to fail; the write-up has been corrected to match.
 
+import { precipBbox } from "#/components/RadarMap";
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // The smoothing tests below annotate their fixtures with this. vitest
@@ -2838,6 +2839,20 @@ describe("incident corpus severity (paper Section 6.3 table)", () => {
       }
       expect(top?.severity).toBe(severity);
       if (category) expect(top?.category).toBe(category);
+      // The banner the demo prints above each replay states a tier in words.
+      // On 2026-12-16 it said "would have raised critical" for the 1991 Los
+      // Angeles and the Potomac replays, both of which top out at warning: the
+      // table above was corrected in the audit and the on-screen sentence was
+      // not. A replay that does not reach critical may not claim to raise one.
+      const banner = SCENARIOS.find((s) => s.id === id)?.incident?.aiWouldFlag ?? "";
+      if (severity !== "critical") {
+        expect(banner).not.toMatch(/raised? (a )?critical|critical[\w -]* alert/i);
+      }
+      // Nor may a banner say when an alert "would have" been raised. Three
+      // did, naming a clearance or a hold; the detectors read positions, not
+      // clearances, and each replay encodes a single moment. One of the three
+      // sat beside a measured sentence that contradicted it.
+      expect(banner).not.toMatch(/would have/i);
     });
   }
 
@@ -5243,6 +5258,15 @@ describe("the scenario corpus is well formed", () => {
   });
 
   it("both condition displays mark a category that was assumed", () => {
+    // The precipitation image the same scope can draw is requested as a
+    // square in nautical miles about the airport, which is what lets it sit
+    // under the traffic without reprojection. A box square in degrees instead
+    // would stretch the rain east to west by 1/cos(latitude), 32% at JFK.
+    const [w, s_, e, n] = precipBbox({ lat: 40.6398, lon: -73.7789 }).split(",").map(Number);
+    const heightNm = (n - s_) * 60;
+    const widthNm = (e - w) * 60 * Math.cos((40.6398 * Math.PI) / 180);
+    expect(heightNm).toBeCloseTo(320, 0);
+    expect(widthNm).toBeCloseTo(heightNm, 0);
     for (const file of ["RadarMap.tsx", "RunwayGatePanel.tsx"]) {
       const source = readFileSync(`${__dirname}/../components/${file}`, "utf8");
       expect(source).toContain("conditionObserved === false");
