@@ -141,6 +141,15 @@ describe("historical incident corpus (Section 6.3)", () => {
     // And at Linate: nothing while the Cessna is still on the taxiway, with
     // the MD-87 standing or rolling, and critical once it is on the runway.
     expect([-100, -30, -20, 0].map((t) => tierAt("incident-linate-2001", t))).toEqual([undefined, undefined, "critical", "critical"]);
+    // Before the Cessna reaches the runway the look-ahead carries it. Read at
+    // the minute alone it lost the Cessna out the far side 36 s before the
+    // collision and said nothing for 14 s; read at 20 and 40 s as well it
+    // holds, and rises a tier once the MD-87 is rolling at 40 kt.
+    const forecastAt = (t: number) =>
+      runPredictiveRules({ ...trackedState(REPLAY_TRACKS["incident-linate-2001"]!, byId("incident-linate-2001"), t), speed: 1, trails: {} })
+        .filter((a) => a.category === "runway-conflict")
+        .map((a) => `${a.severity} ${a.title.split(":")[0]}`);
+    expect([-50, -33, -25].map(forecastAt)).toEqual([["advisory IN 1 MIN"], ["advisory WITHIN 1 MIN"], ["warning WITHIN 1 MIN"]]);
   });
 
   it("Avianca 052 raises a fuel hold", () => {

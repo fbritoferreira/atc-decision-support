@@ -4,6 +4,14 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- The one-minute look-ahead is also read at 20 and 40 seconds, for the runway
+  category only, and reports the worst of the three readings
+  (`src/sim/predict.ts`). At Linate the advisory no longer drops out 36 s
+  before the collision: advisory from 62 s, warning from 29 s, critical from
+  22 s. Opened to every detector first, the in-between readings raised an
+  advisory in the Houston negative control, so they are limited to the
+  runway. The corpus's look-ahead alerts are unchanged, and six ordinary
+  airport-days through the live pipeline gain no forecast.
 - The Linate 2001 replay runs the 2 min 40 s before the collision on
   positions taken from the ANSV final report N. A/1/04
   (`src/sim/replay-tracks.ts`). The runway alert is critical for the 22 s

@@ -61,6 +61,16 @@ export const projectState = (state: SimState, dtMin: number): SimState => ({
 
 const PREDICTIONS_MIN = [1, 2, 3];
 
+/**
+ * The first minute is also read at 20 and 40 seconds, the full minute first
+ * so a condition that holds there keeps its "IN 1 MIN" wording. Read at the
+ * minute alone, the projection asks where an aircraft will be and not what it
+ * passes through: at Linate the Cessna, carried forward a minute at 4 kt, came
+ * out the far side of the runway it was about to be struck on, and the
+ * advisory was withdrawn 36 s before the collision.
+ */
+const SAMPLES_MIN: Record<number, number[]> = { 1: [1, 2 / 3, 1 / 3] };
+
 const DEMOTE: Record<Alert["severity"], Alert["severity"]> = {
   critical: "warning",
   warning: "advisory",
@@ -104,18 +114,39 @@ export const runPredictiveRules = (state: SimState): Alert[] => {
   // was horizon-independent, so no existing assertion could see it.
   const reported = new Set<string>();
   const predicted: Alert[] = [];
+  const RANK: Record<Alert["severity"], number> = { info: 0, advisory: 1, warning: 2, critical: 3 };
+  // The present state already says so: a forecast about the same aircraft in
+  // the same category as a present alert adds a second line about one event.
+  const coveredNow = (a: Alert) =>
+    present.some(
+      (p) => p.category === a.category && a.flightIds.every((id) => p.flightIds.includes(id)),
+    );
   for (const lookahead of PREDICTIONS_MIN) {
-    const projected = projectState(state, lookahead);
-    const projectedAlerts = runAllRules(projected);
-    for (const a of projectedAlerts) {
-      if (presentIds.has(a.id)) continue;
-      if (reported.has(a.id)) continue;
-      reported.add(a.id);
+    const samples = SAMPLES_MIN[lookahead] ?? [lookahead];
+    // Across the samples of one horizon the worst reading of a condition is
+    // the one reported, and the full minute wins a tie so its wording stays.
+    const worst = new Map<string, { a: Alert; at: number }>();
+    for (const at of samples) {
+      for (const a of runAllRules(projectState(state, at))) {
+        if (presentIds.has(a.id) || reported.has(a.id)) continue;
+        if (samples.length > 1 && coveredNow(a)) continue;
+        // Between the minutes only the runway is read. Tried for every
+        // detector first, the 20-second sample raised an advisory in a
+        // negative control: a legal 1,000 ft crossing at Houston that the
+        // projector's own assumed climb and descent rates carry through
+        // 500 ft on the way. On the ground the projection is position alone.
+        if (at !== lookahead && a.category !== "runway-conflict") continue;
+        const held = worst.get(a.id);
+        if (!held || RANK[a.severity] > RANK[held.a.severity]) worst.set(a.id, { a, at });
+      }
+    }
+    for (const [id, { a, at }] of worst) {
+      reported.add(id);
       predicted.push({
         ...a,
         id: `predicted-${lookahead}-${a.id}`,
         severity: demoteForHorizon(a.severity, lookahead),
-        title: `IN ${lookahead} MIN: ${a.title}`,
+        title: `${at === lookahead ? "IN" : "WITHIN"} ${lookahead} MIN: ${a.title}`,
         detail: `Forecast: ${a.detail}`,
         lookaheadMin: lookahead,
       });
