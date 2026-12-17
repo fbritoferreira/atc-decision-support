@@ -830,7 +830,7 @@ const buildLinate2001 = (): SimState => {
 // (3,501 ft, unlit). Ran off the end at ~137 kts. 49 of 50 aboard died.
 // NTSB AAR-07/05 cited the crew's failure to use available cues to confirm
 // position, with the single controller's non-observation of the roll among
-// the factors. The runway-identity detector exists for this shape: the 37°
+// the factors. The runway-identity detector exists for this shape: the 39°
 // gap between clearance heading and actual heading was present and checkable
 // from the moment thrust was applied.
 const buildComair5191 = (): SimState => {
@@ -842,7 +842,7 @@ const buildComair5191 = (): SimState => {
     clockMin: 6 * 60 + 6,
     runways: [
       { id: "22", headingDeg: 227, lengthFt: 7003, mode: "departures", surfaceFriction: "dry" },
-      { id: "26", headingDeg: 264, lengthFt: 3501, mode: "closed", surfaceFriction: "dry" },
+      { id: "26", headingDeg: 266, lengthFt: 3501, mode: "closed", surfaceFriction: "dry" },
     ],
     weather: {
       windDirDeg: 200,
@@ -863,7 +863,7 @@ const buildComair5191 = (): SimState => {
         phase: "queued",
         altitudeFt: 0,
         speedKts: 85, // accelerating through the roll; rejection still survivable
-        headingDeg: 264, // aligned with 26, cleared for 22
+        headingDeg: 266, // aligned with 26, cleared for 22; the recorded heading (AAR-07/05 p. 4)
         positionNm: { x: 0.3, y: 0.2 },
         assignedRunway: "22",
         fuelMin: 210,
@@ -1716,7 +1716,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "The crew taxied to and departed from runway 26 (3,501 ft) instead of the assigned runway 22 (7,003 ft). The aircraft ran off the end and crashed; 49 of the 50 aboard died. The NTSB cited the flight crew's failure to use available cues to confirm the airplane's position before takeoff.",
       aiWouldFlag:
-        "RUNWAY IDENTITY — the aircraft's heading on the roll (264°) matched runway 26, not the assigned runway 22 (227°). The 37° discrepancy was present from the start of the takeoff roll, inside the window where a rejected takeoff was survivable.",
+        "RUNWAY IDENTITY — the aircraft's heading on the roll (266°) matched runway 26, not the assigned runway 22 (227°). The 39° discrepancy was present from the start of the takeoff roll, inside the window where a rejected takeoff was survivable. Run from the minutes before, the alert first appears 20 s before the impact, when the roll passes 40 kt, and 11 s before the last point from which the aircraft could have stopped on the runway.",
     },
   },
   {

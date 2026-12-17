@@ -213,7 +213,7 @@ const buildReplay = (scenario: Scenario): View => {
     blurb: `${scenario.incident?.summary} Simulated reconstruction from ${scenario.incident?.report}.`,
     caveats: track?.caveats,
     note: track
-      ? "Zero is the collision. Diamonds on the top row are what was said and done, from the accident report."
+      ? `Zero is ${track.zero ?? "the collision"}. Diamonds on the top row are what was said and done, from the accident report.`
       : "Time runs from the moment the reconstruction encodes. It does not show what led up to it.",
     frames,
     lanes,

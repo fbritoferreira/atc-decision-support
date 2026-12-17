@@ -988,7 +988,7 @@ const detectCrosswind = (state: SimState): Alert[] => {
  *
  * Motivating case: Comair 5191, Lexington 2006 (NTSB AAR-07/05). The crew was
  * cleared for runway 22 (7,003 ft) and began the roll on runway 26 (3,501 ft),
- * a 37° heading difference present and checkable from the moment thrust was
+ * a 39° heading difference present and checkable from the moment thrust was
  * applied. 49 of the 50 aboard died.
  *
  * The critical tier is warranted here despite the standing-condition rule

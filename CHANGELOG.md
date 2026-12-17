@@ -4,6 +4,15 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- A fourth lead-up replay: Comair 5191 at Lexington, 2006, from the stop at
+  the runway 26 hold line to the impact, with positions from NTSB AAR-07/05
+  (`src/sim/replay-tracks.ts`). The wrong-runway critical appears 20 s before
+  the impact, 11 s before the last point from which the report says the
+  aircraft could have stopped. Runway 8/26 no longer exists and is rebuilt
+  from the report's distances; the replay prints what is assumed.
+- Corrected: the Comair 5191 scenario carried the heading on the roll as 264
+  degrees. The flight recorder gives about 266, and the gap to runway 22 is
+  39 degrees, not 37. The alert is unchanged.
 - The one-minute look-ahead is also read at 20 and 40 seconds, for the runway
   category only, and reports the worst of the three readings
   (`src/sim/predict.ts`). At Linate the advisory no longer drops out 36 s

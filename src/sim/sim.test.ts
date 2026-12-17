@@ -1799,6 +1799,13 @@ describe("runway-identity detector (Comair 5191)", () => {
     expect(alerts[0].severity).toBe("critical");
     expect(alerts[0].title).toContain("26");
     expect(alerts[0].title).toContain("22");
+    // Run from the minutes before: nothing while the aircraft waits, crosses
+    // the hold line and lines up on the wrong runway at taxi speed, and the
+    // critical from 20 s before the impact, when the roll passes 40 kt. The
+    // last point from which it could have stopped is 9 s before the impact.
+    const lexington = (t: number) =>
+      runAllRules(trackedState(REPLAY_TRACKS["incident-comair5191-2006"]!, byId("incident-comair5191-2006"), t)).map((a) => `${a.severity} ${a.category}`);
+    expect([-120, -33, -21, -20, -9, 0].map(lexington)).toEqual([[], [], [], ["critical runway-identity"], ["critical runway-identity"], ["critical runway-identity"]]);
   });
 
   it("the frozen monolith misses it entirely", () => {

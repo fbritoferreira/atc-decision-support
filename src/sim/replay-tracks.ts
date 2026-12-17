@@ -50,6 +50,8 @@ export type ReplayTrack = {
   ends: RunwayEnds;
   /** Range the scope opens at, where the runway alone would hide an approach. */
   openRangeNm?: number;
+  /** What second zero is, where it is not a collision. */
+  zero?: string;
   /** Printed on the replay screen: what the picture is and is not. */
   caveats: string[];
   flights: Record<string, Keyframe[]>;
@@ -468,10 +470,158 @@ const LINATE: ReplayTrack = {
   ],
 };
 
+// Lexington, 27 August 2006. Source: NTSB/AAR-07/05, 174 pages; page numbers
+// below are the printed ones. Times are eastern daylight time, from the
+// flight data and cockpit voice recorders as the report correlates them
+// (p. 35). Zero is the sound of impact with the berm on the cockpit voice
+// recorder, 06:06:33.0 (p. 4).
+const LEX_IMPACT = 6 * 3600 + 6 * 60 + 33;
+const edt = (h: number, m: number, s: number) => h * 3600 + m * 60 + s - LEX_IMPACT;
+
+// Runway 8/26 as it was in 2006 no longer exists: today's crosswind runway,
+// 09/27, was built later and elsewhere, and no survey of the old ends was
+// found. The strip is rebuilt from the report and from runway 4/22, whose
+// ends are today's (OurAirports, public domain, read 2026-12-17) and whose
+// length the report gives as 7,003 ft against today's 7,004.
+const LEX_END_22 = { lat: 38.042099, lon: -84.598999 };
+const LEX_END_04 = { lat: 38.0276985, lon: -84.615097 };
+/** Compass bearing from one point to another, flat-earth over a runway's length. */
+const bearingDeg = (from: { lat: number; lon: number }, to: { lat: number; lon: number }) => {
+  const k = Math.cos((from.lat * Math.PI) / 180);
+  return (Math.atan2((to.lon - from.lon) * k, to.lat - from.lat) * 180) / Math.PI + 360;
+};
+/** A point `metres` from `from` on a true bearing. */
+const onBearing = (from: { lat: number; lon: number }, deg: number, metres: number) => {
+  const k = Math.cos((from.lat * Math.PI) / 180);
+  const r = (deg * Math.PI) / 180;
+  return {
+    lat: from.lat + (Math.cos(r) * metres) / (60 * M_PER_NM),
+    lon: from.lon + (Math.sin(r) * metres) / (60 * M_PER_NM * k),
+  };
+};
+// The report gives magnetic headings: 227 for runway 22 (p. 60) and 266 for
+// the aircraft lined up on runway 26 (p. 4). The surveyed ends of 22 give its
+// true course, and the difference is the variation to take off the other.
+const TAKEOFF_22 = bearingDeg(LEX_END_22, LEX_END_04) % 360;
+const TAKEOFF_26 = 266 - (227 - TAKEOFF_22);
+const LEX_26_LENGTH_M = 3501 * FT; // p. 16
+/** "Runway 8/26 crossed runway 4/22 about 700 feet south of the runway 4/22 threshold" (p. 17). */
+const LEX_CROSSING = alongLine(LEX_END_22, LEX_END_04, 700 * FT);
+/** Maximum braking had to start by 103 kt, reached 1,834 ft down runway 26 (p. 36), at about 06:06:24 (pp. 4, 60). */
+const LEX_LAST_STOP_M = 1834 * FT;
+const T_LAST_STOP = edt(6, 6, 24);
+/** "began the takeoff roll about 0606:06" (p. 35). */
+const T_ROLL = edt(6, 6, 6);
+// Constant acceleration from rest at 06:06:06 that reaches 103 kt at 06:06:24
+// covers 477 m, which starts the roll 82 m down the runway.
+const LEX_ROLL_START_M = LEX_LAST_STOP_M - (103 * KT * (T_LAST_STOP - T_ROLL)) / 2;
+// "At that time", 06:06:16, "the airplane was passing through the
+// intersection of runway 26 with runway 22" (p. 60). Where the same roll puts
+// the aircraft at that second is taken as the crossing's distance from the
+// runway 26 threshold: 229 m.
+const T_CROSSING = edt(6, 6, 16);
+const LEX_CROSSING_M = LEX_ROLL_START_M + (LEX_LAST_STOP_M - LEX_ROLL_START_M) * ((T_CROSSING - T_ROLL) / (T_LAST_STOP - T_ROLL)) ** 2;
+const LEX_END_26 = onBearing(LEX_CROSSING, TAKEOFF_26 + 180, LEX_CROSSING_M);
+const LEX_END_08 = onBearing(LEX_END_26, TAKEOFF_26, LEX_26_LENGTH_M);
+/** The berm, "about 265 feet from the end of runway 26" (p. 4). */
+const LEX_BERM_M = LEX_26_LENGTH_M + 265 * FT;
+// Where the aircraft waited, south of the runway and so to the left of the
+// take-off direction. The report gives no distance for the hold line.
+const LEX_HOLD = { along: 40, offsetM: 75 };
+
+const LEXINGTON: ReplayTrack = {
+  icao: "KLEX",
+  arp: { lat: 38.0365, lon: -84.6059 },
+  // The reconstruction names the strip by the end in use.
+  runwayId: "26",
+  ends: { leLat: LEX_END_08.lat, leLon: LEX_END_08.lon, heLat: LEX_END_26.lat, heLon: LEX_END_26.lon },
+  zero: "the impact with the berm 265 ft past the end of runway 26",
+  caveats: [
+    "Runway 8/26 as drawn is rebuilt from the accident report, not surveyed: it no longer exists. Its direction is the recorded heading of 266 magnetic less the variation that runway 22's surveyed ends give; its place is fixed by the crossing with runway 22, which the report puts about 700 ft from the runway 22 threshold and which the aircraft passed at 06:06:16.",
+    "The map beneath is today's airport from OpenStreetMap. It shows a crosswind runway, 09/27, that was built after 2006 somewhere else, and not the taxiways of that morning.",
+    "The take-off roll is constant acceleration from rest at 06:06:06 to the 103 kt the report gives at 1,834 ft down the runway, at about 06:06:24. That starts it 82 m down the runway. The report says the aircraft did not stop after the hold line, so it was moving a little at 06:06:06, and a rolling start would pass 40 kt up to about 4 s sooner than drawn.",
+    "The last 9 s are drawn at a steady 127 kt, the average from that point to the berm. The recorded speed rose from 103 to 137 kt, which puts the drawn aircraft up to about 35 m ahead of the report at the call to rotate.",
+    "The hold line is drawn 75 m south of the centreline and the path from it onto the runway is assumed. The report times the stop, the start and the line-up, and gives no distances for them.",
+    "The alert reads heading and speed, not the runway under the aircraft. It appears when the aircraft passes 40 kt on a heading more than 20 degrees from the runway it was cleared for, 20 s before the impact and 11 s before the last point from which the report says maximum braking would have stopped it on the runway. From 06:06:00 the aircraft was lined up on the wrong runway at taxi speed, and nothing is shown for those 13 s: below 40 kt the rule does not read heading.",
+    "In live mode this alert cannot be raised. It needs the runway an aircraft was cleared for, which no public feed carries.",
+  ],
+  flights: {
+    "com-5191": [
+      {
+        t: edt(6, 4, 33),
+        ...LEX_HOLD,
+        headingDeg: (TAKEOFF_22 + 180) % 360,
+        to: "linear",
+        source: "p. 3: stopped at the hold short line for runway 26",
+        assumed: "75 m south of the centreline, facing along the taxiway parallel to runway 22; the report gives the time, not the place",
+      },
+      {
+        t: edt(6, 5, 24),
+        ...LEX_HOLD,
+        headingDeg: (TAKEOFF_22 + 180) % 360,
+        to: "linear",
+        source: "p. 4: began to taxi across the runway 26 hold short line",
+      },
+      {
+        t: edt(6, 5, 41),
+        along: 45,
+        offsetM: 25,
+        headingDeg: 330,
+        to: "linear",
+        source: "p. 4: began turning onto runway 26",
+        assumed: "position and the heading through the turn",
+      },
+      {
+        t: edt(6, 6, 0),
+        along: 60,
+        headingDeg: TAKEOFF_26,
+        to: "linear",
+        source: "pp. 35, 60: aligned with the runway 26 centreline",
+        assumed: "22 m short of where the roll is taken to begin",
+      },
+      {
+        t: T_ROLL,
+        along: LEX_ROLL_START_M,
+        headingDeg: TAKEOFF_26,
+        to: "accelerate-from-rest",
+        source: "p. 35: began the take-off roll about 06:06:06",
+        assumed: "from rest, 82 m down the runway; see the note on the roll",
+      },
+      {
+        t: T_LAST_STOP,
+        along: LEX_LAST_STOP_M,
+        headingDeg: TAKEOFF_26,
+        to: "linear",
+        source: "pp. 36, 60: 103 kt, 1,834 ft down runway 26, the last point from which it could have stopped on the runway",
+      },
+      {
+        t: 0,
+        along: LEX_BERM_M,
+        headingDeg: TAKEOFF_26,
+        source: "p. 4: struck a berm about 265 ft from the end of runway 26",
+      },
+    ],
+  },
+  events: [
+    { t: edt(6, 4, 33), who: "Comair", text: "Stops at the hold short line for runway 26. At 06:02:01 the tower had cleared it to taxi to runway 22, an instruction that allowed it to cross runway 26 without stopping.", source: "p. 3" },
+    { t: edt(6, 5, 15), who: "Comair", text: "Says it is ready to depart.", source: "p. 3" },
+    { t: edt(6, 5, 18), who: "Tower", text: "Clears it for take-off. Neither names the runway.", source: "pp. 3-4" },
+    { t: edt(6, 5, 24), who: "Comair", text: "Taxis across the runway 26 hold short line.", source: "p. 4" },
+    { t: edt(6, 5, 41), who: "Comair", text: "Begins turning onto runway 26.", source: "p. 4" },
+    { t: edt(6, 6, 0), who: "Comair", text: "Lined up on runway 26, heading 266 magnetic. Runway 22 is 227.", source: "pp. 4, 35, 60" },
+    { t: T_ROLL, who: "Comair", text: "Take-off roll begins.", source: "p. 35" },
+    { t: T_CROSSING, who: "Comair", text: "Passes the crossing with runway 22. The first officer remarks on the absence of lights.", source: "pp. 4, 60" },
+    { t: T_LAST_STOP, who: "Comair", text: "Captain calls one hundred knots. Past 103 kt, maximum braking would no longer stop the aircraft on the runway.", source: "pp. 4, 36, 60" },
+    { t: edt(6, 6, 31.2), who: "Comair", text: "Captain calls V1 and rotate at 131 kt, 236 ft from the end of the runway.", source: "pp. 4, 60" },
+    { t: 0, who: "Comair", text: "Strikes the berm past the end of the runway.", source: "p. 4" },
+  ],
+};
+
 export const REPLAY_TRACKS: Partial<Record<ScenarioId, ReplayTrack>> = {
   "incident-tenerife-1977": TENERIFE,
   "incident-lax-1991": LAX,
   "incident-linate-2001": LINATE,
+  "incident-comair5191-2006": LEXINGTON,
 };
 
 /**
