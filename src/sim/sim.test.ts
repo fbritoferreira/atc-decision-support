@@ -156,6 +156,31 @@ describe("historical incident corpus (Section 6.3)", () => {
     expect(categories(runAllRules(byId("incident-avianca052-1990")))).toContain(
       "fuel-hold",
     );
+    // When the alert would first appear, which the single moment cannot say.
+    // Fuel is counted back from the first flameout at 21:32:39 and the times
+    // are minutes after 20:00 (NTSB/AAR-91/04 pp. 2, 5, 6). At 20:44:43 the
+    // hold was extended to 21:05: with no transit time at all that is a
+    // warning, and with the 36.6 minutes the aircraft then took from the
+    // hold to the runway it is critical. From 20:47:00, out of the hold on
+    // that path, it is critical.
+    // The two earlier clearance times, 20:30 and 20:39, raise nothing on a
+    // zero transit whenever they were issued: the margin is the flameout
+    // less the clearance time, 63 and 54 minutes. The report does not time
+    // their issue; 20:18 and 20:30 here are placeholders that cannot matter.
+    const FLAMEOUT = 92.65;
+    const HOLD_TO_RUNWAY = 83.57 - 47;
+    const told = (now: number, etaMin: number) => {
+      const state = byId("incident-avianca052-1990");
+      const flights = state.flights.filter((f) => f.id === "ava-052").map((f) => ({ ...f, etaMin, fuelMin: FLAMEOUT - now }));
+      return runAllRules({ ...state, flights }).find((a) => a.category === "fuel-hold")?.severity;
+    };
+    expect([told(18, 30 - 18), told(30, 39 - 30), told(44.72, 65 - 44.72), told(44.72, 65 - 44.72 + HOLD_TO_RUNWAY), told(47, HOLD_TO_RUNWAY)]).toEqual([
+      undefined,
+      undefined,
+      "warning",
+      "critical",
+      "critical",
+    ]);
   });
 
   it("JFK 2026 raises a proximity conflict", () => {

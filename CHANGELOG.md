@@ -4,6 +4,18 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- Corrected: the Avianca 052 scenario matched no moment in NTSB/AAR-91/04. It
+  placed the aircraft south-west of Kennedy flying away from runway 22L at
+  3,000 ft and 200 kt with 8 minutes of fuel. It now encodes 21:18:11, three
+  miles from the outer marker: 8.6 NM out on the final, 2,000 ft, 145 kt,
+  5 minutes to the runway and 14 to the first flameout. The alerts are the
+  same five.
+- The scenario's banner now says when the fuel alert would first appear,
+  from the report's times: warning at 20:44:43 when the third hold was
+  extended, critical from 20:47:00. Fuel is counted back from the flameout,
+  and no surveillance feed carries it. Pinned in the existing Avianca test.
+- Open: three of that scenario's four fuel alerts are on other stack aircraft
+  the scenario supplies; the report does not describe them as short of fuel.
 - A fourth lead-up replay: Comair 5191 at Lexington, 2006, from the stop at
   the runway 26 hold line to the impact, with positions from NTSB AAR-07/05
   (`src/sim/replay-tracks.ts`). The wrong-runway critical appears 20 s before

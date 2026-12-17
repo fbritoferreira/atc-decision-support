@@ -456,13 +456,24 @@ const buildAvianca0521990 = (): SimState => {
         origin: "SKBO",
         destination: "KJFK",
         phase: "approach",
-        altitudeFt: 3000,
-        speedKts: 200,
+        // The moment encoded is 21:18:11, when the first officer said "we
+        // are three miles to the outer marker now" (NTSB/AAR-91/04 p. 9). The
+        // marker is 5.6 NM from the threshold on the approach chart (p. 8),
+        // which puts the aircraft 8.6 NM out on the runway 22L final, north-
+        // east of the field. It was at 2,000 ft, cleared to hold that until
+        // established (p. 7), and reported 145 kt two minutes later (p. 9).
+        // It reached the runway and went around at 21:23:34, 5 minutes on,
+        // and the first engine flamed out at 21:32:39, 14 minutes on (p. 5).
+        // Until 2026-12-17 this read 3,000 ft, 200 kt, 8 NM west and 4 NM
+        // south of the field, flying away from it, with 8 minutes of fuel and
+        // 4 to run: no moment the report describes. The alert is the same.
+        altitudeFt: 2000,
+        speedKts: 145,
         headingDeg: 224,
-        positionNm: { x: -8, y: 4 },
+        positionNm: { x: 5.5, y: -7.7 },
         assignedRunway: "04R/22L",
-        etaMin: 4,
-        fuelMin: 8,
+        etaMin: 5,
+        fuelMin: 14,
         squawk: "2101",
       }),
       baseFlight("ava-stack-1", "AAL2", {
@@ -1624,7 +1635,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "Avianca 052 entered holding patterns three times due to weather and traffic. Ran out of fuel on approach to JFK.",
       aiWouldFlag:
-        "FUEL HOLD at critical — AVA052's fuel remaining is below the FAR 91.167 reserve for its ETA. The alert carries the suggestion to prioritise it for a direct approach. The replay encodes one moment and does not show at which hold the alert would first appear.",
+        "FUEL HOLD at critical — AVA052's fuel remaining is below the FAR 91.167 reserve for its ETA. The alert carries the suggestion to prioritise it for a direct approach. Given the fuel the report implies, counted back from the first flameout at 21:32:39, the rule is a warning from 20:44:43, when the third hold was extended to 21:05, and critical from 20:47:00, when the aircraft left the hold on the path it then flew: 36 minutes before the missed approach. No surveillance feed carries fuel on board, so this is the rule's answer once it is given that number, and no display can be given it today.",
     },
   },
   {
