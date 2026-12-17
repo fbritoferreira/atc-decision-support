@@ -4,6 +4,19 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- Corrected: 36 of the corpus's 48 arrivals on approach or final were placed
+  on the far side of the field flying away, left from when the simulator
+  moved every arrival due east. 34 are reflected to the approach side, and
+  `incident-jfk-2026` had north and south exchanged. No present-tense alert
+  changes. BlueSky exports regenerated. A test now fails if any arrival flies
+  away from its field.
+- The look-ahead takes an inbound arrival as landed once the projection
+  carries it past the field (`src/sim/predict.ts`). With the arrivals the
+  right way round it had carried a leader beyond the runway still airborne and
+  raised an advisory in a negative control. The corpus's look-ahead alerts
+  are three as before; the `gate-gridlock` forecast now appears at two
+  minutes, not three. Six ordinary airport-days through the live pipeline
+  hold the same 73 forecasts.
 - Corrected: the Avianca 052 scenario matched no moment in NTSB/AAR-91/04. It
   placed the aircraft south-west of Kennedy flying away from runway 22L at
   3,000 ft and 200 kt with 8 minutes of fuel. It now encodes 21:18:11, three

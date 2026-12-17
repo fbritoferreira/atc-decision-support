@@ -1565,9 +1565,33 @@ describe("which tiers the corpus reaches, pinned as a set", () => {
       "gate-gridlock",
       "incident-linate-2001",
     ]);
-    // Every one at the furthest horizon: the shorter projections raise nothing
-    // the present tick has not. If that changes the papers have to change too.
-    expect([...horizons]).toEqual([3]);
+    // Two at the furthest horizon and one at two minutes. All three sat at
+    // three minutes until 2026-12-17, and the papers say so. The gate forecast
+    // moved a minute earlier when the corpus's arrivals were turned to face
+    // the field: the aircraft holding the gate's place in the queue is 5 NM
+    // out and is now projected to land when it reaches the runway, not when
+    // its nominal ETA runs out a minute later.
+    expect([...horizons].sort()).toEqual([2, 3]);
+    // What that correction was, kept from coming back: every arrival on
+    // approach or final more than a mile out is heading for the field. Before
+    // it, 36 of the 48 were on the far side flying away, left there from when
+    // the engine moved every arrival due east whatever its heading.
+    const flyingAway: string[] = [];
+    let arrivals = 0;
+    for (const scenario of SCENARIOS) {
+      for (const f of scenario.build().flights) {
+        if (f.type !== "arrival" || (f.phase !== "final" && f.phase !== "approach")) continue;
+        if (Math.hypot(f.positionNm.x, f.positionNm.y) < 1) continue;
+        arrivals++;
+        const toField = (Math.atan2(-f.positionNm.x, f.positionNm.y) * 180) / Math.PI;
+        if (Math.abs(((f.headingDeg - toField + 540) % 360) - 180) > 60) flyingAway.push(`${scenario.id} ${f.callsign}`);
+      }
+    }
+    // Known-positive, and a floor not a count: run alone this is 48, and in
+    // the whole file 46, because an earlier test changes two seed aircraft
+    // that every scenario shares.
+    expect(arrivals).toBeGreaterThan(40);
+    expect(flyingAway).toEqual([]);
   });
 
   it("each reconstruction reaches the severity its table row states", () => {

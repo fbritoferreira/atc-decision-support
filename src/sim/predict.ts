@@ -20,6 +20,13 @@ const projectArrivalPhase = (phase: Flight["phase"], etaMin: number): Flight["ph
 };
 
 /**
+ * How close to the reference point an inbound track has to pass for the
+ * aircraft to be taken as landing there. A parameter, not a published figure:
+ * every runway threshold in the airport registry lies within it.
+ */
+const PASSES_THE_FIELD_NM = 2;
+
+/**
  * Returns null when the flight leaves the projection: an arrival whose
  * projected ETA reaches zero has landed within the horizon. The alternative,
  * clamping altitude at some floor, keeps the aircraft in the population at an
@@ -34,6 +41,18 @@ const projectFlight = (f: Flight, dtMin: number): Flight | null => {
   const hdg = (f.headingDeg ?? 0) * RAD;
   const dxNm = (Math.sin(hdg) * f.speedKts * dtMin) / 60;
   const dyNm = (-Math.cos(hdg) * f.speedKts * dtMin) / 60;
+  // An arrival inbound to the field has also landed once the projection
+  // carries it past the field, whatever its ETA says. A scenario's ETA is a
+  // nominal figure: one leader sits 3 NM out at 150 kt with 3 minutes to run,
+  // and is over the runway in 1.2. Carried on, it came out the far side still
+  // airborne, and the follower was measured against an aircraft 2 NM beyond
+  // the airport. Until 2026-12-17 the corpus hid this, because its arrivals
+  // were placed on the far side of the field flying away and never reached it.
+  if (f.type === "arrival" && (f.phase === "approach" || f.phase === "final")) {
+    const toGoNm = -(f.positionNm.x * Math.sin(hdg) - f.positionNm.y * Math.cos(hdg));
+    const abeamNm = Math.abs(f.positionNm.x * Math.cos(hdg) + f.positionNm.y * Math.sin(hdg));
+    if (toGoNm > 0 && abeamNm < PASSES_THE_FIELD_NM && (f.speedKts * dtMin) / 60 > toGoNm) return null;
+  }
   const descentFpm =
     f.type === "arrival" && (phase === "approach" || phase === "final") ? 800 : 0;
   // Departures climb only once rolling. A queued aircraft is holding for
