@@ -4,6 +4,12 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- Added: a `Dockerfile` for running the prototype on a machine of your own.
+  One Node process (`selfhost/server.mjs`, no dependencies) serves the built
+  site and calls the same two feed proxy files the hosted site uses, with an
+  in-memory cache that empties on restart. It needs outbound HTTPS to the
+  public feeds. Checked by hand against the running container; the unit suite
+  does not cover the server, and it has not been run at an airport.
 - Corrected: 36 of the corpus's 48 arrivals on approach or final were placed
   on the far side of the field flying away, left from when the simulator
   moved every arrival due east. 34 are reflected to the approach side, and

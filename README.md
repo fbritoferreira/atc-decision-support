@@ -47,6 +47,19 @@ Scenarios load from the picker in the application header. Each starts paused, so
 
 Live mode needs no key. It calls `api.adsb.lol` for traffic and `aviationweather.gov` for METAR through a dev-server proxy declared in `vite.config.ts`.
 
+### On a machine of your own, with Docker
+
+The whole thing runs in one container: the built site and the two data proxies, with no account anywhere and nothing outside the machine but the public feeds.
+
+```bash
+docker build -t atc-decision-support .
+docker run --rm -p 8080:8080 atc-decision-support   # http://localhost:8080
+```
+
+The container runs `selfhost/server.mjs`, a small Node server with no dependencies. It serves the built pages and hands `/api/adsb` and `/api/wx` to the same two files the hosted site runs (`functions/api/`), bundled at build time, so the fallback between traffic feeds and the stale-data marker behave the same way. The cache is kept in memory and starts empty when the container restarts. `GET /healthz` answers `ok`.
+
+The machine needs outbound HTTPS to the feeds named under Data sources. It needs nothing inbound beyond the port you publish. It has not been run at an airport.
+
 ## Engineering notes
 
 `docs/` holds 16 notes recording defects found in this system and what
@@ -229,6 +242,8 @@ src/sim/sim.test.ts          332 tests: one per claim in the write-up,
 #                             plus invariants the corpus must satisfy to be
 #                             a corpus of its kind, which no claim asserts
 src/sim/lifecycle.ts         cross-tick alert tracking and flicker suppression
+functions/api/               the two data proxies, traffic and weather
+selfhost/server.mjs          serves the site and the proxies in one container
 scripts/fp-analysis.mjs      false-positive sampling harness
 scripts/baseline-compare.mjs monolith vs detector population
 ```
