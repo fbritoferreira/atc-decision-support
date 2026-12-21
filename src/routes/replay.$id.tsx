@@ -4,6 +4,7 @@ import { AlertsSidebar } from "#/components/AlertsSidebar";
 import { GuideStrip } from "#/components/GuideStrip";
 import { RadarMap } from "#/components/RadarMap";
 import { tick } from "#/sim/engine";
+import { alertSubject } from "#/sim/lifecycle";
 import { runPredictiveRules } from "#/sim/predict";
 import { SCENARIOS, type Scenario } from "#/sim/scenarios";
 import { AIRPORTS } from "#/sim/airports";
@@ -71,17 +72,6 @@ const clockAt = (sec: number) => {
   return `${sec < -0.5 ? "−" : ""}${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-/** One alert followed across frames. The detectors mint a new id each run, so identity is what the alert is about. */
-// A weather alert names whoever is on the field at the time, and a stacking
-// alert whoever is in the queue. Each is one condition, so it keeps one row
-// as aircraft come and go.
-const laneKey = (a: Alert) =>
-  a.category === "weather-shift"
-    ? a.category
-    : a.category === "cascading-delay"
-      ? `${a.category}|${a.runwayId ?? ""}`
-      : `${a.category}|${a.runwayId ?? ""}|${[...a.flightIds].sort().join(",")}`;
-
 type Lane = { key: string; label: string; cells: (Alert | undefined)[] };
 type Mark = { frame: number; tier: AlertSeverity | "event"; head: string; body: string };
 
@@ -122,7 +112,7 @@ const lanesOf = (frames: SimState[], last: number, callsign: Map<string, string>
   const lanes = new Map<string, Lane>();
   for (let i = 0; i <= last; i++) {
     for (const a of frames[i].alerts) {
-      const key = laneKey(a);
+      const key = alertSubject(a);
       if (!lanes.has(key)) {
         const who =
           a.category === "weather-shift"
@@ -444,7 +434,7 @@ function Replay({ view }: { view: View }) {
           />
         </div>
         <div className="flex p-2 lg:pointer-events-none lg:absolute lg:top-3 lg:right-3 lg:bottom-3 lg:w-[400px] lg:items-start lg:p-0 lg:*:pointer-events-auto">
-          <AlertsSidebar alerts={state.alerts} onHover={setHovered} />
+          <AlertsSidebar key={view.id} alerts={state.alerts} onHover={setHovered} />
         </div>
       </div>
 

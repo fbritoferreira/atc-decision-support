@@ -101,6 +101,13 @@ Seven scripts back the claims in the write-up. The two TypeScript ones run throu
 # rather than what would be missing without it.
 ./node_modules/.bin/tsx scripts/ablation.mjs
 
+# Acknowledge and return: how often an alert that a controller set aside would
+# have to come back because its level rose. Takes every alert in every replay
+# as acknowledged when it first appears, so the count is an upper bound. Also
+# checks the acknowledgement functions against a hand-built case and exits
+# non-zero if they disagree.
+./node_modules/.bin/tsx scripts/ack-return.mjs
+
 # False-positive sampling against live traffic. The window is written to
 # data/fp-<icao>-<tag>.csv, and --tag defaults to "run", so name it.
 ./node_modules/.bin/tsx scripts/fp-analysis.mjs --airport=KJFK --hours=24 --tag=demo

@@ -4,6 +4,15 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- Added: an alert below the top level can be acknowledged, and returns when
+  it gets worse. An acknowledged alert collapses to one quiet line; it comes
+  back tagged and outlined when its level rises or when a forecast that was
+  set aside becomes a present conflict. An alert that ends is forgotten. The
+  logic is in `src/sim/lifecycle.ts`. `scripts/ack-return.mjs` acknowledges
+  every alert in every replay the first frame it can be and counts the
+  returns: 7 of 89, among them the Tenerife, Los Angeles 1991 and Linate
+  lead-ups. It counts how often a return would fire, not whether it helps a
+  controller. Acknowledgements are held in the panel and lost on reload.
 - Added: a `Dockerfile` for running the prototype on a machine of your own.
   One Node process (`selfhost/server.mjs`, no dependencies) serves the built
   site and calls the same two feed proxy files the hosted site uses, with an

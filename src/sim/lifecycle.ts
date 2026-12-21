@@ -13,7 +13,7 @@
 // output every time. The state lives with the caller, in the store, and not
 // inside a detector.
 
-import type { Alert, TrackedAlert } from "./types";
+import type { Alert, AlertSeverity, TrackedAlert } from "./types";
 
 export type { TrackedAlert };
 
@@ -90,3 +90,97 @@ export const activeAlerts = (tracked: readonly TrackedAlert[]): TrackedAlert[] =
 /** How long an alert has been continuously true, in ticks. */
 export const alertAgeTicks = (a: TrackedAlert, tick: number): number =>
   tick - a.firstSeenTick;
+
+// Acknowledge and return.
+//
+// A graded alert earns its lower levels only if setting one aside is safe. A
+// controller who has the situation in hand acknowledges the alert and it goes
+// quiet. If the situation then gets worse, the alert comes back at its new,
+// higher level and is drawn differently, so it cannot be mistaken for the one
+// that was set aside. This follows a reader's comment on the grading; see the
+// measurement in scripts/ack-return.mjs.
+//
+// Like the reconciliation above, this is pure: the acknowledgements live with
+// the caller, and the status of an alert is a function of the alert and that
+// record.
+
+/**
+ * What an alert is about, as opposed to which detector run minted it. A
+ * weather alert names whoever is on the field at the time, and a stacking
+ * alert whoever is in the queue; each is one condition, so it keeps one
+ * identity as aircraft come and go.
+ */
+export const alertSubject = (a: Alert): string =>
+  a.category === "weather-shift"
+    ? a.category
+    : a.category === "cascading-delay"
+      ? `${a.category}|${a.runwayId ?? ""}`
+      : `${a.category}|${a.runwayId ?? ""}|${[...a.flightIds].sort().join(",")}`;
+
+export const SEVERITY_LEVEL: Record<AlertSeverity, number> = {
+  info: 0,
+  advisory: 1,
+  warning: 2,
+  critical: 3,
+};
+
+/**
+ * What an acknowledgement covers. Narrower than `alertSubject` for weather:
+ * low visibility, gusts and thunderstorms share one row on a timeline, but
+ * setting one aside must not quiet the others. The detector's own id tells
+ * them apart once the forecast prefix is removed.
+ */
+export const ackKey = (a: Alert): string =>
+  a.category === "weather-shift"
+    ? `${a.category}|${a.id.replace(/^predicted-\d+-/, "")}`
+    : alertSubject(a);
+
+/** What was set aside: its level, and whether it was still a forecast. */
+type Acknowledged = { severity: AlertSeverity; forecast: boolean };
+
+/** Every acknowledged alert, by what the acknowledgement covers. */
+export type Acknowledgements = Readonly<Record<string, Acknowledged>>;
+
+export type AckStatus = "open" | "acknowledged" | "returned";
+
+/**
+ * The top level cannot be set aside: there is no higher level for it to come
+ * back at, so an acknowledged critical alert would be silent for good.
+ */
+export const canAcknowledge = (a: Alert): boolean => a.severity !== "critical";
+
+// An alert returns when its level rises, or when a forecast that was set
+// aside becomes a present conflict, whatever its level then.
+// ponytail: aircraft that keep closing inside one level stay quiet; returning
+// on closure rate needs the detectors to report a distance, which they do not
+// today.
+export const ackStatus = (a: Alert, acks: Acknowledgements): AckStatus => {
+  const at = acks[ackKey(a)];
+  if (at === undefined) return "open";
+  const rose = SEVERITY_LEVEL[a.severity] > SEVERITY_LEVEL[at.severity];
+  const arrived = at.forecast && a.lookaheadMin === undefined;
+  return rose || arrived ? "returned" : "acknowledged";
+};
+
+/** Records an acknowledgement of the alert as it stands. */
+export const acknowledge = (acks: Acknowledgements, a: Alert): Acknowledgements =>
+  canAcknowledge(a)
+    ? { ...acks, [ackKey(a)]: { severity: a.severity, forecast: a.lookaheadMin !== undefined } }
+    : acks;
+
+/** Withdraws an acknowledgement, so the alert is shown in full again. */
+export const restore = (acks: Acknowledgements, a: Alert): Acknowledgements =>
+  Object.fromEntries(Object.entries(acks).filter(([k]) => k !== ackKey(a)));
+
+/**
+ * Forgets acknowledgements whose alert is gone, so a condition that ends and
+ * later starts again is shown as new.
+ */
+export const pruneAcknowledgements = (
+  acks: Acknowledgements,
+  present: readonly Alert[],
+): Acknowledgements => {
+  const keys = new Set(present.map(ackKey));
+  const kept = Object.entries(acks).filter(([k]) => keys.has(k));
+  return kept.length === Object.keys(acks).length ? acks : Object.fromEntries(kept);
+};

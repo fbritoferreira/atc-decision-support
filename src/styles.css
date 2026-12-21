@@ -116,6 +116,19 @@ body {
   outline-offset: 1px;
 }
 
+/* An alert that came back after being acknowledged: outlined in its tier
+   colour and pulsed, so it cannot be read as the one that was set aside. */
+.alert-returned {
+  outline: 2px solid;
+  outline-offset: -2px;
+  animation: alert-returned 1s ease-in-out 6;
+}
+@keyframes alert-returned {
+  50% {
+    outline-color: transparent;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
