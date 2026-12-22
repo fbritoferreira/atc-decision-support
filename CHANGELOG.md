@@ -4,6 +4,11 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- Fixed: the Kennedy 2026 scenario sat its two aircraft 4 NM closer to the
+  field than the archived broadcasts have them, at heights and speeds from no
+  recorded moment. Position, height, ground speed and track now come from
+  the archive at 18:33:00 UTC on 20 April 2026. The scenario raises the same
+  proximity warning, at 0.6 NM and 275 ft.
 - Fixed: thirteen arrivals on final across the scenarios stated a time to the
   runway up to 1.9 minutes longer than their distance over their speed. They
   now agree, and the corpus test asserts it. Further out the stated time

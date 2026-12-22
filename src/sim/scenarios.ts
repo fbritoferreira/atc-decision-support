@@ -701,6 +701,12 @@ const buildJFK2026 = (): SimState => {
       { id: "13R/31L", headingDeg: 134, lengthFt: 14572, mode: "mixed", surfaceFriction: "dry" },
     ],
     flights: [
+      // Both aircraft as the archived broadcasts have them at 18:33:00 UTC on
+      // 20 April 2026: position, height, ground speed and track, relative to
+      // the airport reference point. Until 2026-12-22 the pair kept the
+      // archive's side of the field and the offset between them but sat 4 NM
+      // closer in, at 1,850 and 1,500 ft and 150 and 148 kt, values from no
+      // moment the track records.
       baseFlight("rpa-jfk", "RPA4464", {
         aircraft: "E175",
         wake: "medium",
@@ -708,16 +714,10 @@ const buildJFK2026 = (): SimState => {
         origin: "KDCA",
         destination: "KJFK",
         phase: "approach",
-        altitudeFt: 1850,
-        speedKts: 150,
+        altitudeFt: 1500,
+        speedKts: 220,
         headingDeg: 330,
-        // South-east of the field, where a final to the 31s lies. Until
-        // 2026-12-17 both aircraft were placed with north and south exchanged,
-        // north-east of the field flying away. The archived track for
-        // 18:33:00 UTC has them at 6.1 NM east and 3.6 south, and 6.5 east and
-        // 3.1 south: the same side and the same offset between them as here,
-        // 4 NM farther out. The distance is left as the scenario had it.
-        positionNm: { x: 1.5, y: 2.2 },
+        positionNm: { x: 6.16, y: 3.54 },
         assignedRunway: "13R/31L",
         etaMin: 3,
         fuelMin: 220,
@@ -730,10 +730,10 @@ const buildJFK2026 = (): SimState => {
         origin: "CYUL",
         destination: "KJFK",
         phase: "approach",
-        altitudeFt: 1500,
-        speedKts: 148,
-        headingDeg: 314,
-        positionNm: { x: 1.9, y: 1.9 },
+        altitudeFt: 1775,
+        speedKts: 153,
+        headingDeg: 301,
+        positionNm: { x: 6.51, y: 3.1 },
         assignedRunway: "13L/31R",
         etaMin: 3,
         fuelMin: 240,
