@@ -4,6 +4,9 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- Fixed: the arrival in the `runway-conflict` scenario was assigned 01R but
+  sat 3 NM east of the field heading 281. It is now 3 NM out on the extended
+  centreline, heading 014. The scenario's alerts are unchanged.
 - Fixed: an aircraft lined up on a runway other than its cleared one raised
   nothing until it passed 40 kt. Where the state carries a surveyed strip, an
   aircraft on the ground, on another strip and within 20 degrees of its

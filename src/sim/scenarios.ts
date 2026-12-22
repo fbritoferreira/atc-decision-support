@@ -127,7 +127,11 @@ const buildRunwayConflict = (): SimState => {
         phase: "final",
         altitudeFt: 900,
         speedKts: 150,
-        positionNm: { x: 3, y: 0 },
+        // 3 NM out on the extended centreline of 01R (014 degrees), so south
+        // of the field and pointing at it. Until 2026-12-22 this aircraft
+        // carried the seed's 281 and sat 3 NM east, on final to no runway.
+        headingDeg: 14,
+        positionNm: { x: -0.73, y: 2.91 },
         assignedRunway: "01R",
         etaMin: 2,
         fuelMin: 30,
