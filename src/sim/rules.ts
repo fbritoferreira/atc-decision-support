@@ -1038,10 +1038,54 @@ const detectRunwayIdentity = (state: SimState): Alert[] => {
   for (const f of state.flights) {
     if (f.type !== "departure") continue;
     if (f.phase !== "queued" && f.phase !== "taxi-out") continue;
-    if (!f.assignedRunway || f.speedKts < ROLL_KTS) continue;
+    if (!f.assignedRunway) continue;
     const assignedEnd = resolveRunway(state, f.assignedRunway);
     if (!assignedEnd) continue;
     const assigned = assignedEnd.runway;
+    if (f.speedKts < ROLL_KTS) {
+      // Below the roll speed heading alone says nothing, but heading and
+      // position together do: an aircraft standing on a strip and pointing
+      // along it is lined up there. Where the state carries a surveyed strip,
+      // that is read before the roll starts. Run over the Lexington lead-up
+      // without this, the aircraft sat lined up on runway 26 for 13 seconds
+      // with nothing shown, and the first alert came with the roll.
+      //
+      // A warning and not a critical: nothing is moving yet, and the same
+      // alert becomes critical at the roll speed below.
+      // ponytail: reads only where `runwayStrips` exists, which today is a
+      // replay built on a lead-up track. Live mode has contacts on a runway
+      // but no cleared runway to compare them with, so it cannot raise this.
+      for (const [name, strip] of Object.entries(state.runwayStrips ?? {})) {
+        const on = resolveRunway(state, name)?.runway;
+        if (!on || on.id === assigned.id || f.altitudeFt !== 0) continue;
+        const dx = strip.b.x - strip.a.x;
+        const dy = strip.b.y - strip.a.y;
+        const length = Math.hypot(dx, dy);
+        const px = f.positionNm.x - strip.a.x;
+        const py = f.positionNm.y - strip.a.y;
+        const along = (px * dx + py * dy) / length;
+        const across = Math.abs(px * dy - py * dx) / length;
+        if (across > ON_STRIP_NM || along < -ON_STRIP_NM || along > length + ON_STRIP_NM) continue;
+        // North is minus y in this frame.
+        const rad = f.headingDeg * (Math.PI / 180);
+        const cos = Math.abs(Math.sin(rad) * dx - Math.cos(rad) * dy) / length;
+        if (cos < Math.cos(ALIGN_TOLERANCE_DEG * (Math.PI / 180))) continue;
+        alerts.push({
+          id: `rwy-id-${f.id}`,
+          severity: "warning",
+          category: "runway-identity",
+          title: `${f.callsign} lined up on ${on.id}, cleared for ${assigned.id}`,
+          detail: `On ${on.id} (${on.lengthFt.toLocaleString()} ft) heading ${Math.round(f.headingDeg)}° at ${Math.round(f.speedKts)} kt; clearance was ${assigned.id} (${assigned.lengthFt.toLocaleString()} ft)`,
+          flightIds: [f.id],
+          reason: `An aircraft lined up on a runway other than the cleared one is about to start a takeoff roll that the clearance does not cover.`,
+          suggestedAction: `Confirm the runway with ${f.callsign} before it rolls.`,
+          createdAtTick: state.tick,
+          runwayId: on.id,
+        });
+        break;
+      }
+      continue;
+    }
     // An aircraft's heading is a TRUE track. Compare it against the strip's
     // coordinate-derived true course where one exists, and fall back to the
     // magnetic heading only where it does not, which keeps every scenario

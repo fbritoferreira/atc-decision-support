@@ -4,6 +4,14 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- Fixed: an aircraft lined up on a runway other than its cleared one raised
+  nothing until it passed 40 kt. Where the state carries a surveyed strip, an
+  aircraft on the ground, on another strip and within 20 degrees of its
+  direction, now raises a warning, which becomes the existing critical at
+  40 kt. On the Lexington 2006 lead-up the warning shows from 33 seconds
+  before the impact and the critical from 20. Live mode has no cleared
+  runway and is unchanged. With it the acknowledge-and-return count below
+  becomes 8 of 90.
 - Added: an alert below the top level can be acknowledged, and returns when
   it gets worse. An acknowledged alert collapses to one quiet line; it comes
   back tagged and outlined when its level rises or when a forecast that was
