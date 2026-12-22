@@ -940,7 +940,9 @@ describe("suppression (Appendix A.4 item 3)", () => {
         if (alert.suppressedBy !== undefined) subsumed++;
       }
     }
-    expect(alerts).toBe(51);
+    // 51 until 2026-12-22, when the Avianca scenario lost three invented
+    // aircraft and their three fuel alerts. The papers as submitted say 51.
+    expect(alerts).toBe(48);
     expect(subsumed).toBe(1);
   });
 
@@ -1367,7 +1369,7 @@ describe("which tiers the corpus reaches, pinned as a set", () => {
     },
     "incident-avianca052-1990": {
       detects: "fuel-hold",
-      related: ["fuel-hold", "fuel-hold", "fuel-hold", "weather-shift"],
+      related: ["weather-shift"],
       unrelated: [],
     },
     "incident-lax-1991": {

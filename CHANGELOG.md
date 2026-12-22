@@ -4,6 +4,12 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- Fixed: the Avianca 052 scenario carried a holding stack of three arrivals
+  (AAL2, DAL10, UAL44), each raising a fuel warning. The accident report
+  describes no other aircraft short of fuel, so they were removed. The
+  scenario now raises one critical fuel alert and a low-visibility warning.
+  The corpus total falls from 51 alerts to 48, the ablation's fuel-hold row
+  from 16 to 13, and the acknowledge-and-return count is 8 of 87.
 - Fixed: `seedState()` returned the module's own aircraft objects, so a
   caller that edited one edited it for every state built afterwards. It now
   returns copies.

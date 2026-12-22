@@ -480,38 +480,11 @@ const buildAvianca0521990 = (): SimState => {
         fuelMin: 14,
         squawk: "2101",
       }),
-      baseFlight("ava-stack-1", "AAL2", {
-        destination: "KJFK",
-        origin: "KLAX",
-        aircraft: "B72S",
-        phase: "approach",
-        positionNm: { x: 14, y: -6 },
-        assignedRunway: "04R/22L",
-        etaMin: 9,
-        fuelMin: 32,
-      }),
-      baseFlight("ava-stack-2", "DAL10", {
-        destination: "KJFK",
-        origin: "KATL",
-        aircraft: "L101",
-        wake: "heavy",
-        phase: "approach",
-        positionNm: { x: 20, y: -2 },
-        assignedRunway: "04R/22L",
-        etaMin: 14,
-        fuelMin: 48,
-      }),
-      baseFlight("ava-stack-3", "UAL44", {
-        destination: "KJFK",
-        origin: "KORD",
-        aircraft: "B722",
-        phase: "approach",
-        altitudeFt: 5500,
-        positionNm: { x: 25, y: 3 },
-        assignedRunway: "13L/31R",
-        etaMin: 18,
-        fuelMin: 60,
-      }),
+      // Until 2026-12-22 three more arrivals stood here as a holding stack
+      // (AAL2, DAL10, UAL44), each short of fuel and each raising its own
+      // alert. The report describes no other aircraft short of fuel that
+      // evening, so they were invented, and three of this scenario's four
+      // fuel alerts were about aircraft that did not exist.
     ],
   };
 };
