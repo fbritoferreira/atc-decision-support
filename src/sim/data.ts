@@ -213,7 +213,9 @@ export const seedState = (): SimState => ({
   tick: 0,
   clockMin: 14 * 60 + 32,
   sectorId: "KSFO TWR",
-  flights: SEED_FLIGHTS,
+  // Copies, not the module's own objects: a caller that edits an aircraft
+  // would otherwise edit it for every state built afterwards.
+  flights: SEED_FLIGHTS.map((f) => ({ ...f, positionNm: { ...f.positionNm } })),
   runways: RUNWAYS,
   gates: occupy(GATES),
   weather: WEATHER,

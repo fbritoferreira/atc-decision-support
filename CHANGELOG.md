@@ -4,6 +4,9 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- Fixed: `seedState()` returned the module's own aircraft objects, so a
+  caller that edited one edited it for every state built afterwards. It now
+  returns copies.
 - Fixed: the arrival in the `runway-conflict` scenario was assigned 01R but
   sat 3 NM east of the field heading 281. It is now 3 NM out on the extended
   centreline, heading 014. The scenario's alerts are unchanged.
