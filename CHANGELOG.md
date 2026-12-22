@@ -4,6 +4,12 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- Fixed: thirteen arrivals on final across the scenarios stated a time to the
+  runway up to 1.9 minutes longer than their distance over their speed. They
+  now agree, and the corpus test asserts it. Further out the stated time
+  stays longer than the straight-line figure, never shorter. No alert in the
+  static corpus changes. Run forward, one gate conflict no longer rises to
+  critical, so the acknowledge-and-return count is 7 of 84.
 - Fixed: the Avianca 052 scenario carried a holding stack of three arrivals
   (AAL2, DAL10, UAL44), each raising a fuel warning. The accident report
   describes no other aircraft short of fuel, so they were removed. The

@@ -1589,11 +1589,28 @@ describe("which tiers the corpus reaches, pinned as a set", () => {
         if (Math.abs(((f.headingDeg - toField + 540) % 360) - 180) > 60) flyingAway.push(`${scenario.id} ${f.callsign}`);
       }
     }
-    // Known-positive, and a floor not a count: run alone this is 48, and in
-    // the whole file 46, because an earlier test changes two seed aircraft
-    // that every scenario shares.
+    // Known-positive, and a floor not a count. It read 48 alone and 46 in the
+    // whole file until 2026-12-22, when the seed stopped sharing its aircraft
+    // between states; it is 45 since the Avianca scenario lost three.
     expect(arrivals).toBeGreaterThan(40);
     expect(flyingAway).toEqual([]);
+    // An arrival's time to the runway against its distance over its speed.
+    // On final the path is straight, so the two agree. Further out the stated
+    // time is longer, never shorter: the aircraft has still to slow down and
+    // be turned onto the final. Until 2026-12-22 the finals disagreed too, by
+    // up to 1.9 minutes at 3 NM.
+    const finalsOff: string[] = [];
+    const fasterThanStraight: string[] = [];
+    for (const scenario of SCENARIOS) {
+      for (const f of scenario.build().flights) {
+        if (f.type !== "arrival" || f.speedKts <= 0 || !["final", "approach", "enroute"].includes(f.phase)) continue;
+        const straightMin = (Math.hypot(f.positionNm.x, f.positionNm.y) / f.speedKts) * 60;
+        if (f.phase === "final" && Math.abs(f.etaMin - straightMin) > 0.1) finalsOff.push(`${scenario.id} ${f.callsign}`);
+        if (f.etaMin < straightMin - 0.1) fasterThanStraight.push(`${scenario.id} ${f.callsign}`);
+      }
+    }
+    expect(finalsOff).toEqual([]);
+    expect(fasterThanStraight).toEqual([]);
   });
 
   it("each reconstruction reaches the severity its table row states", () => {

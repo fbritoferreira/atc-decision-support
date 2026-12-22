@@ -85,7 +85,7 @@ const SEED_FLIGHTS: Flight[] = [
     assignedRunway: "28R",
     assignedGate: "B3",
     fuelMin: 70,
-    etaMin: 4,
+    etaMin: 3,
     squawk: "2403",
   },
   {
