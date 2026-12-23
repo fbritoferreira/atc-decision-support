@@ -5657,6 +5657,15 @@ describe("the Kennedy event of 20 April 2026, from its archived positions", () =
   it("keeps an arrival it already holds while that arrival flies across the field's bearing", async () => {
     const before = await poll(AT.t3233);
     expect(ids(before)).toEqual(["a08714", "c00b8a"]);
+    // A radar copy of the same aircraft under a temporary "~" address is not a
+    // second aircraft. One at a different height is, and stays.
+    // The radar's speed and track for the copy are rough, so they differ here.
+    const copy = record("~2c2b55", "", 40.552148, -73.644409, 2100, 185.0, 40.0);
+    expect(ids(await poll([...AT.t3233, copy]))).toEqual(["a08714", "c00b8a"]);
+    const unnamed = record("~2c2b56", "", 40.552148, -73.644409, 3200, 231.0, 10.1);
+    expect(ids(await poll([...AT.t3233, unnamed]))).toEqual(["a08714", "c00b8a", "~2c2b56"]);
+    // The same unnamed track once the feed has stopped updating it.
+    expect(ids(await poll([...AT.t3233, { ...unnamed, seen_pos: 45 }]))).toEqual(["a08714", "c00b8a"]);
     // The control: classified from this response alone, the aircraft is no
     // longer an arrival, which is the fourteen seconds it was missing for.
     expect(ids(await poll(AT.t3244))).toEqual(["c00b8a"]);

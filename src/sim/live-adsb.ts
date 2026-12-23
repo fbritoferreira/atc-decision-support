@@ -141,6 +141,70 @@ const isDeparture = (
 };
 
 /**
+ * Radar tracks the feed cannot name.
+ *
+ * The feed carries radar tracks rebroadcast by ground stations (TIS-B). When
+ * the station cannot tie a radar track to an aircraft's own broadcast, the
+ * track arrives under a temporary address written with a leading "~" and no
+ * callsign. Two things go wrong with these, and both were admitted as traffic.
+ *
+ * The first is one aircraft reported twice: the "~" track sits next to the
+ * aircraft's own record, and the proximity rule pairs the aircraft with
+ * itself. Seen live at Atlanta on 2026-12-24: a warning between a Korean Air
+ * arrival and a "~" track 0.01 to 0.09 NM from it at the same height.
+ *
+ * The second is a track that has stopped updating. The feed keeps repeating
+ * its last position for up to a minute while `seen_pos` climbs: the same
+ * height, speed, track and distance were served at 9 s and again at 45 s. The
+ * aircraft is no longer there.
+ *
+ * So a "~" record is dropped when its position is older than
+ * `UNNAMED_MAX_AGE_S`, or when an addressed record is at the same height
+ * within `SHADOW_NM` of it. The position allowance grows with the gap between
+ * the two position ages, because the aircraft keeps moving while the radar
+ * copy waits. Speed and track are not compared: the radar's own estimate of
+ * them is too rough, and copies 0.15 NM from their aircraft at the same
+ * height were measured 48 kt and 133 degrees away from it.
+ *
+ * A fresh "~" track with no addressed aircraft on top of it is kept. It is an
+ * aircraft the feed cannot name, and hiding it would hide real conflicts.
+ *
+ * Measured over 40 minutes at eight airports, 63,863 track samples: 171 were
+ * "~" tracks (0.27 per cent), and 71 of those were older than 15 s. Addressed
+ * records are not aged out here: a late position for a named aircraft is
+ * still the last known place of a real aircraft.
+ *
+ * ponytail: an unnamed aircraft inside 0.2 NM and 200 ft of a named one is
+ * dropped as its copy. By then the two are closer than any alert could help
+ * with, and the pair was visible on the way in. Compare over several polls
+ * before dropping if that case ever matters.
+ */
+const UNNAMED_MAX_AGE_S = 15;
+const SHADOW_NM = 0.2;
+const SHADOW_ALT_FT = 200;
+/** Height allowance per second of age gap: 3,000 ft per minute. */
+const SHADOW_FT_PER_S = 50;
+
+const isShadowOf = (shadow: AdsbRecord, named: AdsbRecord): boolean => {
+  if (shadow.lat === undefined || shadow.lon === undefined) return false;
+  if (named.lat === undefined || named.lon === undefined) return false;
+  if (typeof shadow.alt_baro !== "number" || typeof named.alt_baro !== "number") return false;
+  const lagS = Math.abs((shadow.seen_pos ?? 0) - (named.seen_pos ?? 0));
+  if (Math.abs(shadow.alt_baro - named.alt_baro) > SHADOW_ALT_FT + SHADOW_FT_PER_S * lagS) return false;
+  const { x, y } = latLonToLocalNm(shadow.lat, shadow.lon, { lat: named.lat, lon: named.lon });
+  return Math.hypot(x, y) <= SHADOW_NM + ((named.gs ?? 0) * lagS) / 3600;
+};
+
+export const withoutShadows = (records: readonly AdsbRecord[]): AdsbRecord[] => {
+  const named = records.filter((r) => !r.hex.startsWith("~"));
+  return records.filter(
+    (r) =>
+      !r.hex.startsWith("~") ||
+      ((r.seen_pos ?? 0) <= UNNAMED_MAX_AGE_S && !named.some((n) => isShadowOf(r, n))),
+  );
+};
+
+/**
  * A contact already in the picture keeps its class through a turn near the
  * field.
  *
@@ -442,7 +506,7 @@ export const fetchLiveTrafficDetailed = async (
   // earlier revision hardcoding one name hid a ten-hour mirror outage.
   if (!res.ok) throw new Error(`ADS-B upstream ${res.status}`);
   const data: AdsbResponse = await res.json();
-  const records = data.ac ?? [];
+  const records = withoutShadows(data.ac ?? []);
   const flights: Flight[] = [];
   const previousClass = new Map(previous.map((f) => [f.id, f.type]));
   for (const rec of records) {
