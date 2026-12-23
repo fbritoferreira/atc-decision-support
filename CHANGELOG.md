@@ -4,6 +4,7 @@ Notable changes to this project. Versions follow the tags in this repository.
 
 ## Unreleased
 
+- An acknowledged alert now also returns after 300 s unchanged, not only when its level rises or a forecast arrives. `scripts/ack-return.mjs` prints what that costs: 18 more returns against 84 acknowledgements, none on recorded traffic (79 at 120 s, 175 at 60 s). On the live screen acknowledgements are kept in browser storage, so a reload or a second window on the same machine keeps them; two machines do not share them.
 - Fixed: the Kennedy 2026 scenario sat its two aircraft 4 NM closer to the
   field than the archived broadcasts have them, at heights and speeds from no
   recorded moment. Position, height, ground speed and track now come from

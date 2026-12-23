@@ -216,6 +216,7 @@ function LiveDashboard({ icao }: { icao: string }) {
                 alerts={state.alerts}
                 tracked={state.trackedAlerts}
                 onHover={setHovered}
+                storageKey={state.tick > 0 && state.sectorId.split(" ")[0] === apt.icao ? `atc-acks:${apt.icao}` : undefined}
               />
             </div>
           </div>

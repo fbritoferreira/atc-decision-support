@@ -3,12 +3,12 @@ import {
   acknowledge,
   ackStatus,
   canAcknowledge,
-  pruneAcknowledgements,
+  ackKey,
   restore,
   SEVERITY_LEVEL,
 } from "#/sim/lifecycle";
 import { GROUND_CONTROL_CATEGORIES } from "#/sim/rules";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Alert, AlertSeverity, TrackedAlert } from "#/sim/types";
 
 type Props = {
@@ -26,6 +26,19 @@ type Props = {
    * does raise an alert; a silent display is otherwise all they see.
    */
   empty?: ReactNode;
+  /**
+   * The screen's clock in seconds, for returning an acknowledged alert that
+   * has stood unchanged. A replay passes the frame's time; a live screen
+   * leaves it out and gets the wall clock.
+   */
+  nowS?: number;
+  /**
+   * Where to keep acknowledgements in the browser, so they survive a reload
+   * and are shared by every window of this browser on the same airport. Given
+   * only once the first traffic has arrived: until then there are no alerts
+   * to check the saved ones against, and they would all be forgotten.
+   */
+  storageKey?: string;
 };
 
 // Severity is encoded three ways at once — rail colour, text tag, and for
@@ -152,7 +165,29 @@ function AlertCard({
   );
 }
 
-export function AlertsSidebar({ alerts, onHover, tracked, empty }: Props) {
+/** Acknowledgements as saved by this panel; anything else in storage reads as none. */
+const savedAcks = (key: string): Acknowledgements => {
+  try {
+    // Reading can throw too, where the browser blocks storage.
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? "{}");
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+    return Object.fromEntries(
+      Object.entries(value as Record<string, Partial<Acknowledgements[string]> | null>).filter(
+        ([, v]) =>
+          typeof v === "object" &&
+          v !== null &&
+          typeof v.severity === "string" &&
+          Object.hasOwn(SEVERITY_LEVEL, v.severity) &&
+          typeof v.forecast === "boolean" &&
+          typeof v.atS === "number",
+      ),
+    ) as Acknowledgements;
+  } catch {
+    return {};
+  }
+};
+
+export function AlertsSidebar({ alerts, onHover, tracked, empty, nowS = Date.now() / 1000, storageKey }: Props) {
   // Alerts inside their grace period: detectors have stopped emitting them,
   // but they are not yet gone. Shown dimmed so a resolving condition fades
   // instead of blinking out.
@@ -161,24 +196,61 @@ export function AlertsSidebar({ alerts, onHover, tracked, empty }: Props) {
   // What the controller has set aside. An alert that ends is forgotten, so
   // the same condition starting again is shown as new; one still inside its
   // grace period counts as present.
-  // ponytail: held in this panel, so it is lost on reload and not shared
-  // between screens. Move it to the store when a second position needs it.
+  // ponytail: kept in this browser's storage, so two windows on one machine
+  // agree and a reload keeps them. Two positions on two machines do not
+  // share them; that needs a server that takes writes, which this has not.
   const [acks, setAcks] = useState<Acknowledgements>({});
   const present = [...alerts, ...clearing];
   const ids = present.map((a) => a.id).sort().join("\n");
+  // Saved acknowledgements are read before the pruning below runs, and again
+  // whenever another window writes them.
+  useEffect(() => {
+    if (!storageKey) return;
+    const read = () => setAcks(savedAcks(storageKey));
+    read();
+    const onStorage = (e: StorageEvent) => e.key === storageKey && read();
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [storageKey]);
   // `ids` stands for `present`, which is a new array on every render.
-  useEffect(() => setAcks((prev) => pruneAcknowledgements(prev, present)), [ids]);
+  // A saved acknowledgement is only forgotten once this window has shown its
+  // alert and then lost it. After a reload the first poll has no history, so
+  // an alert missing from that one poll says nothing about whether it ended.
+  // ponytail: a saved key that never shows again stays in storage; if the
+  // same alert recurs later it reads as returned, by the timer. Add an age
+  // limit on load if the stored object ever grows.
+  const seen = useRef(new Set<string>());
+  useEffect(() => {
+    const here = new Set(present.map(ackKey));
+    setAcks((prev) => {
+      const kept = Object.entries(prev).filter(([k]) => here.has(k) || !seen.current.has(k));
+      for (const k of here) seen.current.add(k);
+      return kept.length === Object.keys(prev).length ? prev : Object.fromEntries(kept);
+    });
+  }, [ids]);
+  const loaded = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    // The first pass after a key arrives still holds the state from before
+    // the read above; writing it would erase what was saved.
+    if (!storageKey || loaded.current !== storageKey) return void (loaded.current = storageKey);
+    try {
+      const next = JSON.stringify(acks);
+      if (localStorage.getItem(storageKey) !== next) localStorage.setItem(storageKey, next);
+    } catch {
+      // Storage blocked or full: the acknowledgements stay in this window only.
+    }
+  }, [acks, storageKey]);
 
   // The list arrives in severity order and the sort is stable, so within a
   // level a returned alert leads; acknowledged ones sink to the foot.
   const rank = { returned: 0, open: 1, acknowledged: 2 } as const;
-  const shown = alerts.filter((a) => ackStatus(a, acks) !== "acknowledged");
-  const setAside = alerts.filter((a) => ackStatus(a, acks) === "acknowledged");
+  const shown = alerts.filter((a) => ackStatus(a, acks, nowS) !== "acknowledged");
+  const setAside = alerts.filter((a) => ackStatus(a, acks, nowS) === "acknowledged");
   const byStatus = (list: Alert[]) =>
     [...list].sort(
       (a, b) =>
         SEVERITY_LEVEL[b.severity] - SEVERITY_LEVEL[a.severity] ||
-        rank[ackStatus(a, acks)] - rank[ackStatus(b, acks)],
+        rank[ackStatus(a, acks, nowS)] - rank[ackStatus(b, acks, nowS)],
     );
   const tower = byStatus(shown.filter((a) => !GROUND_CONTROL_CATEGORIES.has(a.category)));
   const ground = byStatus(shown.filter((a) => GROUND_CONTROL_CATEGORIES.has(a.category)));
@@ -187,8 +259,8 @@ export function AlertsSidebar({ alerts, onHover, tracked, empty }: Props) {
       key={a.id}
       a={a}
       onHover={onHover}
-      returned={ackStatus(a, acks) === "returned"}
-      onAcknowledge={canAcknowledge(a) ? () => setAcks((prev) => acknowledge(prev, a)) : undefined}
+      returned={ackStatus(a, acks, nowS) === "returned"}
+      onAcknowledge={canAcknowledge(a) ? () => setAcks((prev) => acknowledge(prev, a, nowS)) : undefined}
     />
   );
 

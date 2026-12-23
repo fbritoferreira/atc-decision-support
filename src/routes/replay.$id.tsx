@@ -434,7 +434,7 @@ function Replay({ view }: { view: View }) {
           />
         </div>
         <div className="flex p-2 lg:pointer-events-none lg:absolute lg:top-3 lg:right-3 lg:bottom-3 lg:w-[400px] lg:items-start lg:p-0 lg:*:pointer-events-auto">
-          <AlertsSidebar key={view.id} alerts={state.alerts} onHover={setHovered} />
+          <AlertsSidebar key={view.id} alerts={state.alerts} onHover={setHovered} nowS={frame * STEP_S} />
         </div>
       </div>
 

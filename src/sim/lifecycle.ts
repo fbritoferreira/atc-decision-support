@@ -135,8 +135,20 @@ export const ackKey = (a: Alert): string =>
     ? `${a.category}|${a.id.replace(/^predicted-\d+-/, "")}`
     : alertSubject(a);
 
-/** What was set aside: its level, and whether it was still a forecast. */
-type Acknowledged = { severity: AlertSeverity; forecast: boolean };
+/** What was set aside: its level, whether it was still a forecast, and when. */
+type Acknowledged = { severity: AlertSeverity; forecast: boolean; atS: number };
+
+/**
+ * An acknowledged alert that has not changed comes back after this long, so
+ * setting one aside is a snooze and not a dismissal. The FAA-sponsored signal
+ * design handbook asks for "a preset length of time" and gives no figure
+ * (Ruskin, Rice and Ruskin, 2022). Five minutes is a parameter, chosen by
+ * counting on the replays what each candidate costs, with every alert
+ * acknowledged the first moment it can be and again each time it comes back:
+ * 175 more returns at 60 seconds, 79 at 120 and 18 at 300, against 84
+ * acknowledgements. scripts/ack-return.mjs prints the three counts.
+ */
+export const ACK_RETURN_AFTER_S = 300;
 
 /** Every acknowledged alert, by what the acknowledgement covers. */
 export type Acknowledgements = Readonly<Record<string, Acknowledged>>;
@@ -149,23 +161,35 @@ export type AckStatus = "open" | "acknowledged" | "returned";
  */
 export const canAcknowledge = (a: Alert): boolean => a.severity !== "critical";
 
-// An alert returns when its level rises, or when a forecast that was set
-// aside becomes a present conflict, whatever its level then.
-// ponytail: aircraft that keep closing inside one level stay quiet; returning
-// on closure rate needs the detectors to report a distance, which they do not
-// today.
-export const ackStatus = (a: Alert, acks: Acknowledgements): AckStatus => {
+// An alert returns when its level rises, when a forecast that was set aside
+// becomes a present conflict, or when it has stood unchanged for `afterS`
+// since it was set aside. `nowS` is the caller's clock, in seconds: the wall
+// clock on a live screen, the frame's time in a replay. Without it only the
+// first two apply.
+// ponytail: aircraft that keep closing inside one level return only on the
+// timer; returning on closure rate needs the detectors to report a distance,
+// which they do not today.
+export const ackStatus = (
+  a: Alert,
+  acks: Acknowledgements,
+  nowS?: number,
+  afterS = ACK_RETURN_AFTER_S,
+): AckStatus => {
   const at = acks[ackKey(a)];
   if (at === undefined) return "open";
   const rose = SEVERITY_LEVEL[a.severity] > SEVERITY_LEVEL[at.severity];
   const arrived = at.forecast && a.lookaheadMin === undefined;
-  return rose || arrived ? "returned" : "acknowledged";
+  const timedOut = nowS !== undefined && nowS - at.atS >= afterS;
+  return rose || arrived || timedOut ? "returned" : "acknowledged";
 };
 
-/** Records an acknowledgement of the alert as it stands. */
-export const acknowledge = (acks: Acknowledgements, a: Alert): Acknowledgements =>
+/** Records an acknowledgement of the alert as it stands, at the caller's time. */
+export const acknowledge = (acks: Acknowledgements, a: Alert, nowS = 0): Acknowledgements =>
   canAcknowledge(a)
-    ? { ...acks, [ackKey(a)]: { severity: a.severity, forecast: a.lookaheadMin !== undefined } }
+    ? {
+        ...acks,
+        [ackKey(a)]: { severity: a.severity, forecast: a.lookaheadMin !== undefined, atS: nowS },
+      }
     : acks;
 
 /** Withdraws an acknowledgement, so the alert is shown in full again. */

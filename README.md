@@ -103,7 +103,9 @@ Seven scripts back the claims in the write-up. The two TypeScript ones run throu
 
 # Acknowledge and return: how often an alert that a controller set aside would
 # have to come back because its level rose. Takes every alert in every replay
-# as acknowledged when it first appears, so the count is an upper bound. Also
+# as acknowledged when it first appears, so the count is an upper bound. It
+# prints what a timer adds at 60, 120 and 300 seconds, the last being what the
+# screen uses for an acknowledged alert that has not changed. Also
 # checks the acknowledgement functions against a hand-built case and exits
 # non-zero if they disagree.
 ./node_modules/.bin/tsx scripts/ack-return.mjs

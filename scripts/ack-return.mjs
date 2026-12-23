@@ -23,6 +23,11 @@
  * acknowledgeable alerts return, and most returns start at "info", a forecast
  * becoming a present conflict.
  *
+ * The screen also brings back an acknowledged alert that has stood unchanged
+ * for a set time. Those returns are counted apart, at the end, for three
+ * candidate times, with each one acknowledged again at once. No prediction
+ * was written before that count was first run, on 2026-12-22.
+ *
  * The count is made with the screen's own functions, frame by frame,
  * including forgetting an acknowledgement when its alert ends, so it cannot
  * drift from what the screen does.
@@ -40,7 +45,7 @@ const { tick } = await import("../src/sim/engine.ts");
 const { runPredictiveRules } = await import("../src/sim/predict.ts");
 const { RECORDED_REPLAYS } = await import("../src/sim/recorded-replays.ts");
 const { REPLAY_TRACKS, trackedState, trackSpan } = await import("../src/sim/replay-tracks.ts");
-const { acknowledge, ackKey, ackStatus, alertSubject, canAcknowledge, pruneAcknowledgements, restore } =
+const { ACK_RETURN_AFTER_S, acknowledge, ackKey, ackStatus, alertSubject, canAcknowledge, pruneAcknowledgements, restore } =
   await import("../src/sim/lifecycle.ts");
 
 // Self-check.
@@ -66,6 +71,13 @@ const { acknowledge, ackKey, ackStatus, alertSubject, canAcknowledge, pruneAckno
   const gusts = acknowledge({}, wx("wx-gusts"));
   assert.equal(ackStatus(wx("predicted-3-wx-gusts"), gusts), "acknowledged");
   assert.equal(ackStatus(wx("wx-tstm"), gusts), "open", "one weather alert set aside leaves the others");
+  const timed = acknowledge({}, alert("warning"), 100);
+  assert.equal(ackStatus(alert("warning"), timed, 100 + ACK_RETURN_AFTER_S - 1), "acknowledged");
+  assert.equal(ackStatus(alert("warning"), timed, 100 + ACK_RETURN_AFTER_S), "returned", "unchanged for the set time, it comes back");
+  assert.equal(ackStatus(alert("warning"), timed), "acknowledged", "no clock, no timer");
+  assert.equal(ackStatus(alert("warning"), timed, 50), "acknowledged", "a replay scrubbed back before the acknowledgement");
+  const again = acknowledge(timed, alert("warning"), 100 + ACK_RETURN_AFTER_S);
+  assert.equal(ackStatus(alert("warning"), again, 101 + ACK_RETURN_AFTER_S), "acknowledged", "acknowledged again, the timer restarts");
 }
 
 // The replay screen's own constants (src/routes/replay.$id.tsx).
@@ -100,8 +112,9 @@ const recorded = (rec) => {
  * can be, and the row records whether and when the screen would return it.
  * An alert that ends and starts again is a new row, as it is on the screen.
  */
-const follow = ({ frames, step }) => {
+const follow = ({ frames, step }, afterS = Infinity) => {
   const rows = [];
+  let timed = 0;
   const open = new Map();
   let acks = {};
   let total = 0;
@@ -111,9 +124,18 @@ const follow = ({ frames, step }) => {
     for (const a of alerts) {
       const key = alertSubject(a);
       if (!everSeen.has(key)) (everSeen.add(key), total++);
+      // Level and arrival first, with no clock, so a timed return is counted
+      // apart from them. A timed return is acknowledged again at once, which
+      // is the most the timer can cost.
       const status = ackStatus(a, acks);
+      if (status === "acknowledged" && ackStatus(a, acks, i * step, afterS) === "returned") {
+        timed++;
+        acks = acknowledge(acks, a, i * step);
+        const again = open.get(ackKey(a));
+        if (again) again.at = i;
+      }
       if (status === "open" && canAcknowledge(a) && !open.has(ackKey(a))) {
-        acks = acknowledge(acks, a);
+        acks = acknowledge(acks, a, i * step);
         const row = { key, first: a.lookaheadMin === undefined ? a.severity : `forecast ${a.severity}`, at: i, to: undefined, waitS: undefined };
         rows.push(row);
         open.set(ackKey(a), row);
@@ -128,7 +150,7 @@ const follow = ({ frames, step }) => {
     const here = new Set(alerts.map((a) => ackKey(a)));
     for (const id of [...open.keys()]) if (!here.has(id)) open.delete(id);
   });
-  return { rows, total };
+  return { rows, total, timed };
 };
 
 const sim = (s) => follow({ frames: simulated(s), step: STEP_S });
@@ -171,4 +193,16 @@ if (process.argv.includes("--json")) {
   }
   const all = report.reduce((t, r) => ({ a: t.a + r.couldAck, b: t.b + r.returned }), { a: 0, b: 0 });
   console.log(`\nall sets: ${all.b} of ${all.a} acknowledgeable alerts return`);
+  // What a timer adds on top: an alert that stands unchanged comes back and
+  // is acknowledged again, every `afterS`. Counted per candidate so the
+  // shipped value is a costed choice. The replays run 2 to 8 minutes, so
+  // this undercounts a long quiet shift.
+  for (const afterS of [60, 120, 300]) {
+    const sum = (rs) => rs.reduce((t, r) => t + r.timed, 0);
+    const scripted = sum(SCENARIOS.map((s) => follow({ frames: simulated(s), step: STEP_S }, afterS)));
+    const adsb = sum(RECORDED_REPLAYS.map((r) => follow(recorded(r), afterS)));
+    console.log(
+      `return after ${afterS} s unchanged: ${scripted + adsb} more returns, ${adsb} of them in the recorded ADS-B replays${afterS === ACK_RETURN_AFTER_S ? " (shipped)" : ""}`,
+    );
+  }
 }
