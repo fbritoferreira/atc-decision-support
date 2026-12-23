@@ -141,6 +141,30 @@ const isDeparture = (
 };
 
 /**
+ * Positions the feed no longer vouches for, and radar tracks it cannot name.
+ *
+ * Every record carries `seen_pos`, the age of its position, and the feed goes
+ * on serving a record for up to a minute after the last position arrived.
+ * Until 2026-12-24 only the surface contacts were aged out; an airborne
+ * record was drawn where it had last been heard, so the picture could keep an
+ * aircraft frozen on final while the traffic behind it moved.
+ *
+ * Measured on 288 polls at eight airports through the production pipeline:
+ * 123 of 7,841 admitted aircraft (1.6 per cent) had a position older than
+ * 15 s. 102 of the 123 were arrivals, and 57 were below 1,500 ft inside 5 NM
+ * of the field, where receivers lose them. 74 of 1,008 alerts (7.3 per cent)
+ * involved one; I had predicted under 5 per cent. With those records removed
+ * the same polls raised 935 alerts: warnings 455 to 418, advisories 483 to
+ * 447, and all 7 criticals stayed. At 140 kt, 15 s is 0.6 NM.
+ *
+ * So a record older than `POSITION_MAX_AGE_S` is dropped, named or not. The
+ * cost: an aircraft with patchy reception leaves the picture and comes back
+ * (27 of the 83 late aircraft were late in more than one poll), and on return
+ * it is classified afresh, without the hold in `heldClass`.
+ *
+ * The archive replay passes its own limit, because it advances each position
+ * along its track to the replay time before serving it.
+ *
  * Radar tracks the feed cannot name.
  *
  * The feed carries radar tracks rebroadcast by ground stations (TIS-B). When
@@ -156,10 +180,9 @@ const isDeparture = (
  * The second is a track that has stopped updating. The feed keeps repeating
  * its last position for up to a minute while `seen_pos` climbs: the same
  * height, speed, track and distance were served at 9 s and again at 45 s. The
- * aircraft is no longer there.
+ * aircraft is no longer there, and the age limit above removes it.
  *
- * So a "~" record is dropped when its position is older than
- * `UNNAMED_MAX_AGE_S`, or when an addressed record is at the same height
+ * A "~" record is also dropped when an addressed record is at the same height
  * within `SHADOW_NM` of it. The position allowance grows with the gap between
  * the two position ages, because the aircraft keeps moving while the radar
  * copy waits. Speed and track are not compared: the radar's own estimate of
@@ -170,16 +193,14 @@ const isDeparture = (
  * aircraft the feed cannot name, and hiding it would hide real conflicts.
  *
  * Measured over 40 minutes at eight airports, 63,863 track samples: 171 were
- * "~" tracks (0.27 per cent), and 71 of those were older than 15 s. Addressed
- * records are not aged out here: a late position for a named aircraft is
- * still the last known place of a real aircraft.
+ * "~" tracks (0.27 per cent), and 71 of those were older than 15 s.
  *
  * ponytail: an unnamed aircraft inside 0.2 NM and 200 ft of a named one is
  * dropped as its copy. By then the two are closer than any alert could help
  * with, and the pair was visible on the way in. Compare over several polls
  * before dropping if that case ever matters.
  */
-const UNNAMED_MAX_AGE_S = 15;
+export const POSITION_MAX_AGE_S = 15;
 const SHADOW_NM = 0.2;
 const SHADOW_ALT_FT = 200;
 /** Height allowance per second of age gap: 3,000 ft per minute. */
@@ -195,13 +216,13 @@ const isShadowOf = (shadow: AdsbRecord, named: AdsbRecord): boolean => {
   return Math.hypot(x, y) <= SHADOW_NM + ((named.gs ?? 0) * lagS) / 3600;
 };
 
-export const withoutShadows = (records: readonly AdsbRecord[]): AdsbRecord[] => {
-  const named = records.filter((r) => !r.hex.startsWith("~"));
-  return records.filter(
-    (r) =>
-      !r.hex.startsWith("~") ||
-      ((r.seen_pos ?? 0) <= UNNAMED_MAX_AGE_S && !named.some((n) => isShadowOf(r, n))),
-  );
+export const currentRecords = (
+  records: readonly AdsbRecord[],
+  maxAgeS = POSITION_MAX_AGE_S,
+): AdsbRecord[] => {
+  const current = records.filter((r) => (r.seen_pos ?? 0) <= maxAgeS);
+  const named = current.filter((r) => !r.hex.startsWith("~"));
+  return current.filter((r) => !r.hex.startsWith("~") || !named.some((n) => isShadowOf(r, n)));
 };
 
 /**
@@ -499,6 +520,8 @@ export const fetchLiveTrafficDetailed = async (
    * this response alone, which is what a first poll does.
    */
   previous: readonly Flight[] = [],
+  /** Oldest position admitted, in seconds. Only the archive replay overrides it. */
+  maxAgeS = POSITION_MAX_AGE_S,
 ): Promise<LiveTrafficResult> => {
   const url = `/api/adsb/v2/lat/${airport.arp.lat}/lon/${airport.arp.lon}/dist/${RANGE_NM}`;
   const res = await fetch(url);
@@ -506,7 +529,7 @@ export const fetchLiveTrafficDetailed = async (
   // earlier revision hardcoding one name hid a ten-hour mirror outage.
   if (!res.ok) throw new Error(`ADS-B upstream ${res.status}`);
   const data: AdsbResponse = await res.json();
-  const records = withoutShadows(data.ac ?? []);
+  const records = currentRecords(data.ac ?? [], maxAgeS);
   const flights: Flight[] = [];
   const previousClass = new Map(previous.map((f) => [f.id, f.type]));
   for (const rec of records) {

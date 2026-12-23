@@ -126,6 +126,9 @@ for (let t = FROM; t <= TO; t += STEP) {
   const { flights, surface, onFinal } = await fetchLiveTrafficDetailed(
     airport,
     argv.includes("--no-hold") ? [] : state.flights,
+    // Positions here are advanced to the replay time, so the live age limit
+    // does not apply; this script's own limit above already has.
+    MAX_AGE_S,
   );
   const d = new Date(t * 1000);
   state = liveReducer(state, {

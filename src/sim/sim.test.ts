@@ -5666,6 +5666,8 @@ describe("the Kennedy event of 20 April 2026, from its archived positions", () =
     expect(ids(await poll([...AT.t3233, unnamed]))).toEqual(["a08714", "c00b8a", "~2c2b56"]);
     // The same unnamed track once the feed has stopped updating it.
     expect(ids(await poll([...AT.t3233, { ...unnamed, seen_pos: 45 }]))).toEqual(["a08714", "c00b8a"]);
+    // A named aircraft whose position is that old is not where the record says.
+    expect(ids(await poll([{ ...AT.t3233[0], seen_pos: 45 }, AT.t3233[1]]))).toEqual(["c00b8a"]);
     // The control: classified from this response alone, the aircraft is no
     // longer an arrival, which is the fourteen seconds it was missing for.
     expect(ids(await poll(AT.t3244))).toEqual(["c00b8a"]);
