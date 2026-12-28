@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import type { Flight } from "./types";
 import { SQUAWK_CODES } from "./squawk-codes";
 import { RUNWAY_ENDS } from "./runway-ends-data";
-import { REPLAY_TRACKS, trackedState } from "./replay-tracks";
+import { radioPicture, REPLAY_TRACKS, trackedState } from "./replay-tracks";
 import { MAGNETIC_DECLINATION_DEG } from "./magnetic-declination-data";
 import { paletteByIndex } from "./runway-colors";
 import { updateTrails } from "./trails";
@@ -150,6 +150,18 @@ describe("historical incident corpus (Section 6.3)", () => {
         .filter((a) => a.category === "runway-conflict")
         .map((a) => `${a.severity} ${a.title.split(":")[0]}`);
     expect([-50, -33, -25].map(forecastAt)).toEqual([["advisory IN 1 MIN"], ["advisory WITHIN 1 MIN"], ["warning WITHIN 1 MIN"]]);
+    // The radio alone, from the calls entered beside the report's
+    // transmissions: who is on the runway by instruction, and a landing or
+    // take-off onto a runway someone still holds. Los Angeles: the landing
+    // clearance at 18:05:53, 66 s out. Tenerife: the KLM's "at take-off",
+    // 39 s out. Linate's Cessna was never cleared onto the runway, so the
+    // radio shows nothing there.
+    const radioAt = (id: "incident-tenerife-1977" | "incident-lax-1991" | "incident-linate-2001", t: number) =>
+      radioPicture(REPLAY_TRACKS[id]!.events, t).findings.map((f) => `${f.use.call.flight} onto ${f.occupant.call.flight}`);
+    expect([-136, -67, -66, 0].map((t) => radioAt("incident-lax-1991", t))).toEqual([[], [], ["us-1493 onto skw-5569"], ["us-1493 onto skw-5569"]]);
+    expect(radioPicture(REPLAY_TRACKS["incident-lax-1991"]!.events, -135).holding.map((h) => h.call.flight)).toEqual(["skw-5569"]);
+    expect([-40, -39, 0].map((t) => radioAt("incident-tenerife-1977", t))).toEqual([[], ["klm-4805 onto paa-1736"], ["klm-4805 onto paa-1736"]]);
+    expect(radioAt("incident-linate-2001", 0)).toEqual([]);
   });
 
   it("Avianca 052 raises a fuel hold", () => {

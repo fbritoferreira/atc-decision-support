@@ -40,7 +40,33 @@ type Keyframe = {
   assumed?: string;
 };
 
-export type ReplayEvent = { t: number; who: string; text: string; source: string };
+/**
+ * What a transmission does to a runway. Entered by hand beside the event it
+ * belongs to, from the same page of the report; nothing here is recognised
+ * from audio. `flight` is the scenario's flight id.
+ */
+export type RadioCall = {
+  flight: string;
+  runway: string;
+  does: "hold-short" | "occupy" | "land" | "takeoff" | "vacated";
+  by: "tower" | "pilot";
+};
+
+export type ReplayEvent = {
+  t: number;
+  who: string;
+  text: string;
+  source: string;
+  call?: RadioCall;
+  /**
+   * The transmission as it would sound on the frequency, for the replay's
+   * synthetic voice. On a track marked `quoted` it is the report's quotation
+   * of the call; on the others it is standard phraseology written from
+   * `text`. Absent where the event is not a radio call, or where neither the
+   * quotation nor the callsign is to hand.
+   */
+  say?: string;
+};
 
 export type ReplayTrack = {
   icao: string;
@@ -52,6 +78,11 @@ export type ReplayTrack = {
   openRangeNm?: number;
   /** What second zero is, where it is not a collision. */
   zero?: string;
+  /**
+   * Set where every `say` below is the report's own quotation of the call.
+   * Elsewhere `say` is phraseology written from the report's account.
+   */
+  quoted?: true;
   /** Printed on the replay screen: what the picture is and is not. */
   caveats: string[];
   flights: Record<string, Keyframe[]>;
@@ -180,20 +211,20 @@ const TENERIFE: ReplayTrack = {
     ],
   },
   events: [
-    { t: at(17, 2, 3.6), who: "Pan Am", text: "Asks the tower to confirm it should taxi down the runway.", source: "p. 49" },
-    { t: at(17, 2, 8.4), who: "Tower", text: "Tells Pan Am to leave the runway at the third exit on its left.", source: "p. 49" },
-    { t: at(17, 2, 55.6), who: "KLM", text: "Reports it has just passed taxiway C-4.", source: "p. 50" },
+    { t: at(17, 2, 3.6), who: "Pan Am", text: "Asks the tower to confirm it should taxi down the runway.", source: "p. 49", say: "Tenerife, Clipper one seven three six, confirm you want us to taxi down the runway?" },
+    { t: at(17, 2, 8.4), who: "Tower", text: "Tells Pan Am to leave the runway at the third exit on its left.", source: "p. 49", call: { flight: "paa-1736", runway: "12/30", does: "occupy", by: "tower" }, say: "Clipper one seven three six, affirmative. Taxi down the runway and leave it at the third exit on your left." },
+    { t: at(17, 2, 55.6), who: "KLM", text: "Reports it has just passed taxiway C-4.", source: "p. 50", call: { flight: "klm-4805", runway: "12/30", does: "occupy", by: "pilot" }, say: "K L M four eight zero five, we have just passed Charlie four." },
     { t: at(17, 4, 26.4), who: "Pan Am", text: "Crew identify the first exit, the ninety-degree one.", source: "pp. 53, 56" },
     { t: at(17, 5, 22.0), who: "Pan Am", text: "Crew identify the second exit.", source: "pp. 55, 57" },
     { t: at(17, 5, 27.08), who: "KLM", text: "Completes its turn at the end of the runway, facing the take-off direction.", source: "p. 42" },
-    { t: at(17, 5, 44.6), who: "KLM", text: "Says it is ready for take-off and waiting for its route clearance.", source: "p. 3" },
-    { t: at(17, 5, 53.41), who: "Tower", text: "Reads the route clearance. It is not a take-off clearance.", source: "p. 4" },
-    { t: at(17, 6, 9.61), who: "KLM", text: "Reads the clearance back and adds that it is now at take-off.", source: "p. 4" },
+    { t: at(17, 5, 44.6), who: "KLM", text: "Says it is ready for take-off and waiting for its route clearance.", source: "p. 3", say: "K L M four eight zero five is now ready for take-off, and we are waiting for our A T C clearance." },
+    { t: at(17, 5, 53.41), who: "Tower", text: "Reads the route clearance. It is not a take-off clearance.", source: "p. 4", say: "K L M four eight zero five, you are cleared to the Papa beacon." },
+    { t: at(17, 6, 9.61), who: "KLM", text: "Reads the clearance back and adds that it is now at take-off.", source: "p. 4", call: { flight: "klm-4805", runway: "12/30", does: "takeoff", by: "pilot" }, say: "Roger, cleared to the Papa beacon, K L M four eight zero five. We are now at take-off." },
     { t: at(17, 6, 11.7), who: "KLM", text: "Begins its take-off roll.", source: "p. 43" },
-    { t: at(17, 6, 18.19), who: "Tower", text: "Tells KLM to stand by for take-off. A squeal on the frequency covers part of it.", source: "p. 4" },
-    { t: at(17, 6, 23.6), who: "Pan Am", text: "Says it is still taxiing down the runway.", source: "p. 57" },
-    { t: at(17, 6, 25.47), who: "Tower", text: "Asks Pan Am to report the runway clear.", source: "p. 4" },
-    { t: at(17, 6, 29.59), who: "Pan Am", text: "Says it will report when clear.", source: "p. 4" },
+    { t: at(17, 6, 18.19), who: "Tower", text: "Tells KLM to stand by for take-off. A squeal on the frequency covers part of it.", source: "p. 4", say: "O K. Stand by for take-off. I will call you." },
+    { t: at(17, 6, 23.6), who: "Pan Am", text: "Says it is still taxiing down the runway.", source: "p. 57", say: "And we are still taxiing down the runway, Clipper one seven three six." },
+    { t: at(17, 6, 25.47), who: "Tower", text: "Asks Pan Am to report the runway clear.", source: "p. 4", say: "Papa Alpha one seven three six, report the runway clear." },
+    { t: at(17, 6, 29.59), who: "Pan Am", text: "Says it will report when clear.", source: "p. 4", say: "O K, will report when we are clear." },
     { t: at(17, 6, 43.49), who: "KLM", text: "First officer calls V1.", source: "p. 45" },
     { t: -8.5, who: "Pan Am", text: "Crew see the KLM and turn to leave the runway.", source: "pp. 46, 57" },
     { t: 0, who: "Both", text: "The aircraft collide.", source: "pp. 5, 25" },
@@ -227,6 +258,7 @@ const T_ROMEN = pst(18, 4, 33);
 const onFinal = (t: number) => ROMEN_M + ((AT_MINUS_45 - ROMEN_M) * (t - T_ROMEN)) / (-45 - T_ROMEN);
 
 const LAX: ReplayTrack = {
+  quoted: true,
   icao: "KLAX",
   arp: AIRPORTS.KLAX.arp,
   // The reconstruction names the strip by the end in use.
@@ -329,16 +361,16 @@ const LAX: ReplayTrack = {
     ],
   },
   events: [
-    { t: pst(18, 3, 38), who: "SkyWest", text: "Tells the tower it is at taxiway 45 and would like to depart from there.", source: "p. 5" },
-    { t: pst(18, 3, 40), who: "Tower", text: "Tells SkyWest to taxi up to and hold short of 24L.", source: "p. 5" },
-    { t: pst(18, 4, 33), who: "USAir", text: "Calls the tower inside ROMEN. The call is not acknowledged.", source: "p. 5" },
-    { t: pst(18, 4, 44), who: "Tower", text: "Tells SkyWest to taxi into position and hold on 24L; traffic will cross downfield.", source: "p. 5" },
-    { t: pst(18, 4, 49), who: "SkyWest", text: "Acknowledges position and hold. Its last transmission.", source: "p. 5" },
+    { t: pst(18, 3, 38), who: "SkyWest", text: "Tells the tower it is at taxiway 45 and would like to depart from there.", source: "p. 5", say: "Skywest ah five sixty nine at forty five, we'd like to go from here if we can." },
+    { t: pst(18, 3, 40), who: "Tower", text: "Tells SkyWest to taxi up to and hold short of 24L.", source: "p. 5", call: { flight: "skw-5569", runway: "24L", does: "hold-short", by: "tower" }, say: "Skywest five sixty nine taxi up to and hold short of two four left." },
+    { t: pst(18, 4, 33), who: "USAir", text: "Calls the tower inside ROMEN. The call is not acknowledged.", source: "p. 5", say: "USAir fourteen ninety three inside ROMEN." },
+    { t: pst(18, 4, 44), who: "Tower", text: "Tells SkyWest to taxi into position and hold on 24L; traffic will cross downfield.", source: "p. 5", call: { flight: "skw-5569", runway: "24L", does: "occupy", by: "tower" }, say: "Skywest five sixty nine taxi into position and hold runway two four left, traffic will cross downfield." },
+    { t: pst(18, 4, 49), who: "SkyWest", text: "Acknowledges position and hold. Its last transmission.", source: "p. 5", say: "okay two four left position and hold, Skywest five sixty nine." },
     { t: pst(18, 5, 16), who: "Tower", text: "Clears another aircraft to cross 24L at midfield.", source: "p. 5; tower transcript, pp. 136-139" },
-    { t: pst(18, 5, 29), who: "USAir", text: "Calls again, for the left side. Not answered directly.", source: "p. 5" },
+    { t: pst(18, 5, 29), who: "USAir", text: "Calls again, for the left side. Not answered directly.", source: "p. 5", say: "USAir fourteen ninety three for the left side, two four left." },
     { t: pst(18, 5, 41), who: "USAir", text: "Captain calls out of a thousand feet.", source: "p. 95" },
-    { t: pst(18, 5, 53), who: "Tower", text: "Clears USAir to land on 24L.", source: "p. 5" },
-    { t: pst(18, 5, 55), who: "USAir", text: "Reads the landing clearance back. Its last transmission.", source: "p. 5" },
+    { t: pst(18, 5, 53), who: "Tower", text: "Clears USAir to land on 24L.", source: "p. 5", call: { flight: "us-1493", runway: "24L", does: "land", by: "tower" }, say: "USAir fourteen ninety three cleared to land runway two four left." },
+    { t: pst(18, 5, 55), who: "USAir", text: "Reads the landing clearance back. Its last transmission.", source: "p. 5", say: "Cleared to land two four left, fourteen ninety three." },
     { t: pst(18, 6, 9), who: "USAir", text: "Captain calls five hundred feet.", source: "p. 96" },
     { t: pst(18, 6, 55), who: "Tower", text: "Tells the next departure to taxi into position and hold on 24L.", source: "tower transcript, pp. 136-139" },
     { t: 0, who: "Both", text: "The aircraft collide at the taxiway 45 intersection.", source: "pp. 30, 97" },
@@ -457,12 +489,12 @@ const LINATE: ReplayTrack = {
     ],
   },
   events: [
-    { t: utc(6, 7, 41), who: "Tower", text: "Clears Scandinavian 686 to line up on 36R.", source: "p. 127" },
-    { t: utc(6, 8, 23), who: "Cessna", text: "Reports approaching Sierra 4, a marking on no chart. It is on taxiway R6, not R5 as cleared.", source: "p. 4" },
-    { t: utc(6, 8, 36), who: "Ground", text: "Tells the Cessna to maintain the stop bar.", source: "p. 4" },
-    { t: utc(6, 9, 19), who: "Ground", text: "Tells the Cessna to continue on the main apron and follow the Alpha line.", source: "p. 5" },
-    { t: utc(6, 9, 28), who: "Tower", text: "Clears Scandinavian 686 for take-off on 36.", source: "pp. 5-6" },
-    { t: utc(6, 9, 37), who: "SAS", text: "Reports rolling.", source: "p. 78" },
+    { t: utc(6, 7, 41), who: "Tower", text: "Clears Scandinavian 686 to line up on 36R.", source: "p. 127", say: "Scandinavian six eight six, line up, runway three six right." },
+    { t: utc(6, 8, 23), who: "Cessna", text: "Reports approaching Sierra 4, a marking on no chart. It is on taxiway R6, not R5 as cleared.", source: "p. 4", say: "Delta Victor X-ray, approaching Sierra four." },
+    { t: utc(6, 8, 36), who: "Ground", text: "Tells the Cessna to maintain the stop bar.", source: "p. 4", say: "Delta Victor X-ray, maintain the stop bar." },
+    { t: utc(6, 9, 19), who: "Ground", text: "Tells the Cessna to continue on the main apron and follow the Alpha line.", source: "p. 5", say: "Delta Victor X-ray, continue your taxi on the main apron, follow the Alpha line." },
+    { t: utc(6, 9, 28), who: "Tower", text: "Clears Scandinavian 686 for take-off on 36.", source: "pp. 5-6", say: "Scandinavian six eight six, cleared for take-off, runway three six." },
+    { t: utc(6, 9, 37), who: "SAS", text: "Reports rolling.", source: "p. 78", say: "Scandinavian six eight six, rolling." },
     { t: -LINATE_ROLL_S, who: "SAS", text: "Take-off run begins.", source: "pp. 65, 138" },
     { t: T_CESSNA_ENTERS, who: "Cessna", text: "Enters the runway. The tower is reading visibility to another flight: 225, 200 and 175 m.", source: "p. 6" },
     { t: -3, who: "SAS", text: "Nose gear leaves the ground.", source: "p. 138" },
@@ -530,6 +562,7 @@ const LEX_BERM_M = LEX_26_LENGTH_M + 265 * FT;
 const LEX_HOLD = { along: 40, offsetM: 75 };
 
 const LEXINGTON: ReplayTrack = {
+  quoted: true,
   icao: "KLEX",
   arp: { lat: 38.0365, lon: -84.6059 },
   // The reconstruction names the strip by the end in use.
@@ -604,8 +637,8 @@ const LEXINGTON: ReplayTrack = {
   },
   events: [
     { t: edt(6, 4, 33), who: "Comair", text: "Stops at the hold short line for runway 26. At 06:02:01 the tower had cleared it to taxi to runway 22, an instruction that allowed it to cross runway 26 without stopping.", source: "p. 3" },
-    { t: edt(6, 5, 15), who: "Comair", text: "Says it is ready to depart.", source: "p. 3" },
-    { t: edt(6, 5, 18), who: "Tower", text: "Clears it for take-off. Neither names the runway.", source: "pp. 3-4" },
+    { t: edt(6, 5, 15), who: "Comair", text: "Says it is ready to depart, giving its number as one twenty one.", source: "p. 3", say: "Comair one twenty one ready to go." },
+    { t: edt(6, 5, 18), who: "Tower", text: "Clears it for take-off. Neither names the runway.", source: "pp. 3-4", say: "Comair one ninety one, fly runway heading. Cleared for takeoff." },
     { t: edt(6, 5, 24), who: "Comair", text: "Taxis across the runway 26 hold short line.", source: "p. 4" },
     { t: edt(6, 5, 41), who: "Comair", text: "Begins turning onto runway 26.", source: "p. 4" },
     { t: edt(6, 6, 0), who: "Comair", text: "Lined up on runway 26, heading 266 magnetic. Runway 22 is 227.", source: "pp. 4, 35, 60" },
@@ -688,6 +721,27 @@ export const trackedState = (track: ReplayTrack, base: SimState, t: number): Sim
 });
 
 /** First and last keyframe times across the track's aircraft. */
+/**
+ * The runway picture the radio alone gives at time `t`: who has been put on a
+ * runway and not yet taken off it, and every landing or take-off that was
+ * cleared or announced onto a runway someone else still holds. It reads the
+ * hand-entered calls and no positions.
+ */
+export const radioPicture = (events: ReplayEvent[], t: number) => {
+  const heard = events.filter((e) => e.t <= t).sort((a, b) => a.t - b.t);
+  // Each aircraft's latest call; a later call replaces an earlier one.
+  const latest = new Map<string, ReplayEvent & { call: RadioCall }>();
+  for (const e of heard) if (e.call) latest.set(e.call.flight, e as ReplayEvent & { call: RadioCall });
+  const calls = [...latest.values()];
+  const holding = calls.filter((e) => e.call.does === "occupy");
+  // ponytail: two landings or take-offs cleared onto one runway are not paired
+  // here; add that when a transcript in the set needs it.
+  const findings = calls
+    .filter((e) => e.call.does === "land" || e.call.does === "takeoff")
+    .flatMap((use) => holding.filter((h) => h.call.runway === use.call.runway).map((occupant) => ({ use, occupant })));
+  return { heard, holding, findings };
+};
+
 export const trackSpan = (track: ReplayTrack) => {
   const all = Object.values(track.flights).flat();
   return { start: Math.min(...all.map((k) => k.t)), end: Math.max(...all.map((k) => k.t)) };

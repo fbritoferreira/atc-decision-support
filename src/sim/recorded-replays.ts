@@ -14,6 +14,9 @@
  * These are not in SCENARIOS, and the counts the papers state for the
  * scenario corpus do not include them.
  */
+import { DCA_2025_RADIO } from "./dca-radio-data";
+import type { ReplayEvent } from "./replay-tracks";
+
 export type RecordedReplay = {
   id: string;
   /** As listed in the replay picker. */
@@ -36,6 +39,12 @@ export type RecordedReplay = {
   caveats: string[];
   /** Slug of the post that measures the same event from the same data. */
   post: string;
+  /**
+   * The tower frequency, where the investigation has published it: the
+   * transcript's lines, timed in seconds from zero, and the recording itself
+   * under public/replay-audio/<id>/, with the second its first sample is at.
+   */
+  radio?: { events: ReplayEvent[]; tape: string; tapeStartS: number; note: string };
 };
 
 const COMMON = [
@@ -117,5 +126,12 @@ export const RECORDED_REPLAYS: RecordedReplay[] = [
       ...COMMON,
     ],
     post: "potomac-midair-collision",
+    radio: {
+      events: DCA_2025_RADIO,
+      tape: "tower.mp3",
+      tapeStartS: -360,
+      note:
+        "The sound is the tower's own recording and the text its transcript, both published by the NTSB in docket DCA25MA108 (exhibit 22-A and the docket's audio files). The recording is placed on the transcript's clock by matching the start of each transmission, and it stops 1.4 s before zero, where the transcript's last line begins.",
+    },
   },
 ];
