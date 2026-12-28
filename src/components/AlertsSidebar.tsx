@@ -9,6 +9,7 @@ import {
 } from "#/sim/lifecycle";
 import { GROUND_CONTROL_CATEGORIES } from "#/sim/rules";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { playAlertSound, soundFor } from "#/lib/alert-sound";
 import type { Alert, AlertSeverity, TrackedAlert } from "#/sim/types";
 
 type Props = {
@@ -264,6 +265,19 @@ export function AlertsSidebar({ alerts, onHover, tracked, empty, nowS = Date.now
     />
   );
 
+  // Sound, off until the operator turns it on: a browser plays nothing before
+  // a click, and a screen that starts making noise unasked gets muted for
+  // good. It sounds for tower alerts that are new or have risen, once each;
+  // acknowledged and ground-control alerts are not in `tower`.
+  const [sound, setSound] = useState(false);
+  const heard = useRef(new Map<string, Alert["severity"]>());
+  const towerLevels = tower.map((a) => `${a.id} ${a.severity}`).join("\n");
+  useEffect(() => {
+    const cue = soundFor(heard.current, tower);
+    heard.current = new Map(tower.map((a) => [a.id, a.severity]));
+    if (sound && cue) playAlertSound(cue.urgency, cue.family);
+  }, [towerLevels, sound]);
+
   // An empty list takes no room: the corner of the scope it sits over stays
   // clear until an alert is raised. The scenario page passes `empty` to keep
   // its pointer to the accident replays there instead.
@@ -273,7 +287,22 @@ export function AlertsSidebar({ alerts, onHover, tracked, empty, nowS = Date.now
     <aside className="panel flex max-h-full w-full flex-col min-h-0">
       <div className="panel-header flex items-center justify-between">
         <span>Alerts</span>
-        <span className="font-mono tabular-nums">{tower.length}</span>
+        <span className="flex items-center gap-3">
+          <button
+            type="button"
+            className="border border-[var(--color-line)] px-2 py-0.5 font-mono text-xs font-normal text-[var(--color-text-dim)] hover:border-[var(--color-text-dim)] hover:text-[var(--color-text)]"
+            aria-pressed={sound}
+            title="Critical: five fast pulses. Warning: three slow ones. Then a short sound for what it concerns. Advisories are silent."
+            onClick={() => {
+              // The click is the gesture the browser needs; the sample says what was turned on.
+              if (!sound) playAlertSound("warning", "runway");
+              setSound(!sound);
+            }}
+          >
+            Sound {sound ? "on" : "off"}
+          </button>
+          <span className="font-mono tabular-nums">{tower.length}</span>
+        </span>
       </div>
 
       <div className="flex-1 overflow-y-auto">
