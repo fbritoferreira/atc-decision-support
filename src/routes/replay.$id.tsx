@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertsSidebar } from "#/components/AlertsSidebar";
 import { GuideStrip } from "#/components/GuideStrip";
 import { RadarMap } from "#/components/RadarMap";
@@ -9,7 +9,7 @@ import { runPredictiveRules } from "#/sim/predict";
 import { SCENARIOS, type Scenario } from "#/sim/scenarios";
 import { AIRPORTS } from "#/sim/airports";
 import { RECORDED_REPLAYS, type RecordedReplay } from "#/sim/recorded-replays";
-import { REPLAY_TRACKS, trackedState, trackSpan } from "#/sim/replay-tracks";
+import { radioPicture, REPLAY_TRACKS, type ReplayEvent, trackedState, trackSpan } from "#/sim/replay-tracks";
 import type { RunwayEnds } from "#/sim/runway-ends-data";
 import type { Alert, AlertSeverity, SimState, TrailPoint } from "#/sim/types";
 import { seo } from "#/lib/seo";
@@ -72,7 +72,26 @@ const clockAt = (sec: number) => {
   return `${sec < -0.5 ? "−" : ""}${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-type Lane = { key: string; label: string; cells: (Alert | undefined)[] };
+type LaneCell = Pick<Alert, "severity" | "title" | "detail">;
+type Lane = { key: string; label: string; cells: (LaneCell | undefined)[] };
+
+type RadioFinding = ReturnType<typeof radioPicture>["findings"][number];
+/** A radio finding in words, with the scenario's callsigns. */
+const findingText = ({ use, occupant }: RadioFinding, callsign: Map<string, string>) => {
+  const a = callsign.get(use.call.flight) ?? use.call.flight;
+  const b = callsign.get(occupant.call.flight) ?? occupant.call.flight;
+  const does =
+    use.call.does === "land"
+      ? "cleared to land"
+      : use.call.by === "pilot"
+        ? "says it is taking off"
+        : "cleared for take-off";
+  return {
+    title: `${a} ${does} on ${use.call.runway}; by the radio ${b} still holds it`,
+    detail: `${b} was put on ${occupant.call.runway} at ${clockAt(occupant.t)}. Since then the radio has no take-off clearance for it and no report that it is clear.`,
+    flightIds: [use.call.flight, occupant.call.flight],
+  };
+};
 type Mark = { frame: number; tier: AlertSeverity | "event"; head: string; body: string };
 
 /** Everything the screen draws, whichever kind of replay it came from. */
@@ -85,6 +104,15 @@ type View = {
   /** The line beside the transport controls: what zero is. */
   note: string;
   frames: SimState[];
+  /** What was said and done, from the report. */
+  radio?: {
+    events: ReplayEvent[];
+    callsign: Map<string, string>;
+    /** What the sound and the text are, printed under them. */
+    note: string;
+    /** One continuous recording in place of a clip per call. */
+    tape?: { src: string; startS: number };
+  };
   lanes: Lane[];
   /** Alert rows left off the timeline, on traffic the event is not about. */
   moreLanes: number;
@@ -190,6 +218,26 @@ const buildReplay = (scenario: Scenario): View => {
   // Long enough to see every alert end, never shorter than two minutes.
   const last = track ? frameCount : Math.min(MAX_FRAMES, Math.max(24, lastAlertFrame + 6));
   const lanes = lanesOf(frames, last, callsign);
+  // One more lane for what the radio alone shows, on the same frames.
+  const radio = track?.events.length
+    ? {
+        events: track.events,
+        callsign,
+        note: `The runway calls are entered by hand from the report. No speech recognition runs here, and no positions are read for this check. The sound is a synthetic voice, not the recording. ${
+          track.quoted
+            ? "Its words are the calls as the report quotes them."
+            : "Its words are standard radio phraseology written from the report's account of each call, not a verbatim transcript."
+        }`,
+      }
+    : undefined;
+  if (radio) {
+    const cells: Lane["cells"] = [];
+    for (let i = 0; i <= last; i++) {
+      const found = radioPicture(radio.events, (startFrame + i + 0.5) * STEP_S).findings[0];
+      if (found) cells[i] = { severity: "warning", ...findingText(found, callsign) };
+    }
+    if (cells.length) lanes.unshift({ key: "radio", label: "Radio check, clearances alone", cells });
+  }
   const marks = marksOf(lanes, last);
   // What was said and done, from the report, as marks of their own.
   for (const e of track?.events ?? []) {
@@ -206,6 +254,7 @@ const buildReplay = (scenario: Scenario): View => {
       ? `Zero is ${track.zero ?? "the collision"}. Diamonds on the top row are what was said and done, from the accident report.`
       : "Time runs from the moment the reconstruction encodes. It does not show what led up to it.",
     frames,
+    radio,
     lanes,
     moreLanes: 0,
     marks,
@@ -265,6 +314,12 @@ const buildRecorded = (rec: RecordedReplay, file: RecordedFile): View => {
     caveats: rec.caveats,
     note: rec.zeroLabel,
     frames,
+    radio: rec.radio && {
+      events: rec.radio.events,
+      callsign,
+      note: rec.radio.note,
+      tape: { src: `/replay-audio/${rec.id}/${rec.radio.tape}`, startS: rec.radio.tapeStartS },
+    },
     lanes: shown,
     moreLanes: lanes.length - shown.length,
     marks: marksOf(shown, last),
@@ -342,6 +397,75 @@ function Replay({ view }: { view: View }) {
   const [tip, setTip] = useState<Mark | null>(null);
   const frame = Math.min(last, Math.floor(t));
   const state = frames[frame];
+  const radio = view.radio && radioPicture(view.radio.events, (startFrame + t) * STEP_S);
+  const callsignOf = (id: string) => view.radio?.callsign.get(id) ?? id;
+  // Sound: each radio call has a clip made ahead of time by
+  // scripts/gen-replay-voice.py, a synthetic voice speaking the call's `say`
+  // wording. It is not the tape and not a quotation. Calls are spoken one
+  // after another, as on a frequency: a clearance and its readback two
+  // seconds apart land in the same frame, and both are heard, in order.
+  const [voice, setVoice] = useState(false);
+  const rateRef = useRef(1);
+  const playingClip = useRef<HTMLAudioElement | null>(null);
+  const queue = useRef<string[]>([]);
+  const spokenTo = useRef(Number.NaN);
+  // The replay's clock to the tenth of a second, so a call is spoken when it
+  // was made and not at the next five-second frame.
+  const cut = (startFrame + t) * STEP_S;
+  const tape = view.radio?.tape;
+  useEffect(() => {
+    const events = view.radio?.events;
+    if (!voice || !playing || !events) {
+      queue.current = [];
+      playingClip.current?.pause();
+      playingClip.current = null;
+      spokenTo.current = Number.NaN;
+      return;
+    }
+    if (tape) {
+      // A recording runs alongside the replay; it is pulled back onto the
+      // replay's clock whenever the two are more than a second apart.
+      const at = cut - tape.startS;
+      const audio = playingClip.current ?? new Audio(tape.src);
+      if (!playingClip.current) {
+        playingClip.current = audio;
+        audio.playbackRate = rateRef.current;
+        audio.currentTime = Math.max(0, at);
+        audio.play().catch(() => undefined);
+      } else if (Math.abs(audio.currentTime - at) > 1 && !audio.ended) {
+        audio.currentTime = Math.max(0, at);
+      }
+      return;
+    }
+    // Only the last five seconds' calls: a jump along the timeline does not
+    // speak everything it skipped.
+    const from = spokenTo.current >= cut - STEP_S && spokenTo.current <= cut ? spokenTo.current : cut - STEP_S;
+    spokenTo.current = cut;
+    events.forEach((e, i) => {
+      if (e.say && e.t > from && e.t <= cut) queue.current.push(`/replay-audio/${view.id}/${i}.mp3`);
+    });
+    const next = () => {
+      const clip = queue.current.shift();
+      if (!clip) {
+        playingClip.current = null;
+        return;
+      }
+      const audio = new Audio(clip);
+      audio.playbackRate = rateRef.current;
+      audio.onended = next;
+      playingClip.current = audio;
+      // A blocked or missing clip is skipped; the text on screen covers it.
+      audio.play().catch(next);
+    };
+    if (!playingClip.current) next();
+  }, [voice, playing, cut, view, tape]);
+  useEffect(() => () => playingClip.current?.pause(), []);
+  // The voice runs at the replay's speed, and a change of speed reaches the
+  // clip already playing. The browser keeps the pitch.
+  useEffect(() => {
+    rateRef.current = rate;
+    if (playingClip.current) playingClip.current.playbackRate = rate;
+  }, [rate]);
 
   useEffect(() => {
     if (!playing) return;
@@ -369,7 +493,8 @@ function Replay({ view }: { view: View }) {
       <GuideStrip mode={view.mode} />
 
       <div className="relative flex flex-col lg:min-h-0 lg:flex-1">
-        <header className="panel px-4 py-3 lg:absolute lg:top-3 lg:left-3 lg:z-10 lg:max-w-[440px]">
+        <div className="flex flex-col gap-3 lg:absolute lg:top-3 lg:left-3 lg:z-10 lg:max-w-[440px]">
+        <header className="panel px-4 py-3">
           <h1 className="m-0 text-[22px] leading-tight font-semibold">
             {view.title}
           </h1>
@@ -423,6 +548,55 @@ function Replay({ view }: { view: View }) {
             )}
           </div>
         </header>
+        {radio && view.radio && (
+          <section aria-label="Radio" className="panel px-4 py-3 text-[14px] leading-snug">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="m-0 text-[16px] font-semibold">Radio</h2>
+              <button
+                type="button"
+                aria-pressed={voice}
+                onClick={() => setVoice((v) => !v)}
+                className="rounded-sm border border-[var(--color-line)] px-2 py-0.5 text-[12px] text-[var(--color-text-dim)] aria-pressed:border-[var(--color-text)] aria-pressed:text-[var(--color-text)]"
+              >
+                {voice ? "Sound on" : "Sound off"}
+              </button>
+            </div>
+            {radio.heard.length === 0 ? (
+              <p className="m-0 mt-1.5 text-[var(--color-text-dim)]">Nothing on the frequency yet.</p>
+            ) : (
+              <ol className="m-0 mt-1.5 list-none p-0">
+                {radio.heard.slice(-3).map((e) => (
+                  <li key={`${e.t}-${e.who}`} className="mb-1 text-[var(--color-text-dim)] last:text-[var(--color-text)]">
+                    <span className="mr-2 font-mono">{clockAt(e.t)}</span>
+                    {e.who}: {e.text}
+                  </li>
+                ))}
+              </ol>
+            )}
+            {radio.holding.map((h) => (
+              <p key={h.call.flight} className="m-0 mt-2">
+                On {h.call.runway} by the radio: {callsignOf(h.call.flight)}, since {clockAt(h.t)}
+              </p>
+            ))}
+            {radio.findings.map((f) => {
+              const text = findingText(f, view.radio?.callsign ?? new Map());
+              return (
+                <p
+                  key={text.title}
+                  role="alert"
+                  onMouseEnter={() => setHovered(text.flightIds)}
+                  onMouseLeave={() => setHovered([])}
+                  className="m-0 mt-2 border-l-4 border-[var(--color-warning)] pl-2.5 text-[15px] font-semibold"
+                >
+                  {text.title}.
+                  <span className="mt-0.5 block text-[13px] font-normal text-[var(--color-text-dim)]">{text.detail}</span>
+                </p>
+              );
+            })}
+            <p className="m-0 mt-2 text-[12px] text-[var(--color-text-dim)]">{view.radio.note}</p>
+          </section>
+        )}
+        </div>
 
         <div className="flex h-[min(92vw,60vh)] flex-col lg:h-auto lg:min-h-0 lg:flex-1">
           <RadarMap
