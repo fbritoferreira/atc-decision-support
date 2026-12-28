@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertsSidebar } from "#/components/AlertsSidebar";
+import { RunwayGatePanel } from "#/components/RunwayGatePanel";
 import { GuideStrip } from "#/components/GuideStrip";
 import { RadarMap } from "#/components/RadarMap";
 import { tick } from "#/sim/engine";
@@ -606,6 +607,8 @@ function Replay({ view }: { view: View }) {
             clearRight={ALERTS_WIDTH + 24}
             {...view.radar}
           />
+          {/* The replay's state carries no observation of its own to print. */}
+          <RunwayGatePanel state={state} weather={false} />
         </div>
         <div className="flex p-2 lg:pointer-events-none lg:absolute lg:top-3 lg:right-3 lg:bottom-3 lg:w-[400px] lg:items-start lg:p-0 lg:*:pointer-events-auto">
           <AlertsSidebar key={view.id} alerts={state.alerts} onHover={setHovered} nowS={frame * STEP_S} />

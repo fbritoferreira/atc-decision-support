@@ -525,7 +525,7 @@ export const wakeGapMargins = (state: SimState): number[] =>
 /** At or above this ground speed along a runway an aircraft is taking off or landing, not taxiing. */
 const ROLLING_KTS = 40;
 /** An aircraft within this distance of the centreline, between the ends, is on the runway. 100 ft. */
-const ON_STRIP_NM = 100 / 6076.12;
+export const ON_STRIP_NM = 100 / 6076.12;
 /**
  * An arrival this close to the threshold in time, with an aircraft standing
  * on the runway beyond it, can no longer be given the separation of JO
