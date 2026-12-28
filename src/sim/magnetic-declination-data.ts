@@ -10,6 +10,9 @@
  * KLGA was added on 2026-12-16 from the same calculator, WMM-2025, for the
  * same epoch, so every row shares one date.
  *
+ * The twenty fields added on 2026-12-28 were queried the same way, WMM-2025,
+ * for the same epoch.
+ *
  * Why this file exists. `runway-ends-data.ts` carries surveyed threshold
  * coordinates, so the TRUE course of every strip is computable. The registry's
  * `headingDeg` is MAGNETIC, and magnetic is true minus declination. Until
@@ -68,6 +71,26 @@ export const MAGNETIC_DECLINATION_DEG: Record<string, number> = {
   KSAN: 10.88,
   KCLE: -8.2,
   KLGA: -12.54,
+  KDTO: 2.79,
+  KOUN: 2.97,
+  KMQY: -4.4,
+  KASH: -13.85,
+  KJQF: -8.13,
+  KBZN: 11.19,
+  KSWO: 2.74,
+  KFDK: -10.59,
+  KSQL: 12.76,
+  KCHD: 9.53,
+  KGEU: 9.72,
+  KTTA: -9.11,
+  KMBT: -4.49,
+  KEZM: -6.28,
+  KMKT: 0.4,
+  KLGU: 10.85,
+  KDUA: 2.3,
+  KRCM: 0.53,
+  KAWO: 14.97,
+  KEUL: 12.76,
   OMDB: 2.24,
   EGLL: 1.08,
   LPPR: -0.84,

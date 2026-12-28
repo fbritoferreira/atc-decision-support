@@ -3393,7 +3393,14 @@ describe("runway identifiers agree with the heading each record stores", () => {
   it("keeps every group within gross-error distance of its own identifiers", () => {
     const groups = groupOffsets();
     const surprises = groups.filter(({ best }) => best > ROUNDING_DEG);
-    expect(surprises.map((g) => `${g.key} ends ${g.ends.join(",")} off ${g.best}`)).toEqual([]);
+    // One entry, pinned so a second one is visible. Logan-Cache's crosswind
+    // strip is named 10/28, and NASR cycle 2026-11-26 gives its true alignment
+    // as 122, which its two end coordinates reproduce (123). With 10.85 degrees
+    // of easterly declination that is 112 magnetic, a strip that would be named
+    // 11/29 today. The heading is the surveyed one; the name is the old one.
+    expect(surprises.map((g) => `${g.key} ends ${g.ends.join(",")} off ${g.best}`)).toEqual([
+      "KLGU 112 ends 10 off 12",
+    ]);
     // Control: the filter above is satisfied by an empty group list.
     expect(groups.length).toBeGreaterThan(20);
   });
@@ -3412,8 +3419,15 @@ describe("runway identifiers agree with the heading each record stores", () => {
     expect(beyondRounding).toEqual([
       "KBOS 34 off 6",
       "KDFW 136 off 6",
+      "KDUA 178 off 8",
+      "KFDK 127 off 7",
+      "KGEU 16 off 6",
+      "KLGU 112 off 12",
+      "KMBT 187 off 7",
       "KMIA 127 off 7",
+      "KMKT 47 off 7",
       "KSDF 116 off 6",
+      "KSWO 177 off 7",
     ]);
   });
 });
@@ -4042,7 +4056,7 @@ describe("airport reference points", () => {
     expect(outside).toEqual([]);
     // Known-positive: without this the test passes if no airport has geometry,
     // which is the shape a deleted test in this suite already had.
-    expect(checked).toBe(25);
+    expect(checked).toBe(45);
   });
 });
 
@@ -4453,10 +4467,13 @@ describe("runway designator against surveyed course", () => {
         }
       }
     }
-    expect(strips).toBe(83);
-    expect(worstAt).toBe("KLAX 06L/24R");
+    expect(strips).toBe(115);
+    // Bozeman since 2026-12-28. Its 11/29 is parallel to 12/30 and carries the
+    // neighbouring number to keep the two names apart, the same practice as the
+    // shifted designators at KATL. Before that the worst was KLAX 06L/24R at 23.0.
+    expect(worstAt).toBe("KBZN 11/29");
     expect(worst).toBeLessThan(30);
-    expect(worst).toBeCloseTo(23.0, 1);
+    expect(worst).toBeCloseTo(25.9, 1);
   });
 });
 

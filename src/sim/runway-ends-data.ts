@@ -2,7 +2,7 @@
  * Runway end coordinates for every strip in the registry, WGS-84 degrees.
  *
  * Sources, in order of authority:
- * - US airports, all eighteen: FAA NASR 28-day subscription,
+ * - US airports, all thirty-eight: FAA NASR 28-day subscription,
  *   APT_RWY_END.csv LAT_DECIMAL/LONG_DECIMAL. The FAA's own surveyed end
  *   positions, public domain, and the citable source for US threshold
  *   geometry. The ten original fields (KJFK, KLAX, KSFO, KORD, KATL, KDEN,
@@ -19,6 +19,13 @@
  *   KDCA 04 466 ft. OurAirports stores the displaced landing threshold where
  *   NASR stores the runway end, which is also what the two unexplained
  *   length disagreements at Cleveland and Louisville were.
+ *
+ *   Twenty general-aviation and contract-tower fields were added on
+ *   2026-12-28 from the same cycle, 2026-11-26, by one script that reads
+ *   APT_BASE, APT_RWY and APT_RWY_END: KDTO, KOUN, KMQY, KASH, KJQF, KBZN,
+ *   KSWO, KFDK, KSQL, KCHD, KGEU, KTTA, KMBT, KEZM, KMKT, KLGU, KDUA, KRCM,
+ *   KAWO and KEUL. Paved strips only: Bozeman's turf 11G/29G and three
+ *   helipads are left out. That makes thirty-eight US airports and 115 strips.
  * - Non-US airports: OurAirports runways.csv (public domain,
  *   davidmegginson.github.io/ourairports-data), fetched 2026-08-21.
  *
@@ -166,6 +173,78 @@ export const RUNWAY_ENDS: Record<string, Record<string, RunwayEnds>> = {
   KLGA: {
     "04/22": { leLat: 40.76916258, leLon: -73.88411902, heLat: 40.78543666, heLon: -73.87067336 },
     "13/31": { leLat: 40.78229586, leLon: -73.87851916, heLat: 40.77207144, heLon: -73.85711158 },
+  },
+  KDTO: {
+    "18L/36R": { leLat: 33.21171758, leLon: -97.19773772, heLat: 33.19247838, heLon: -97.19816241 },
+    "18R/36L": { leLat: 33.20864136, leLon: -97.20055444, heLat: 33.19489516, heLon: -97.20085252 },
+  },
+  KOUN: {
+    "03/21": { leLat: 35.2362148, leLon: -97.47579888, heLat: 35.2467393, heLon: -97.46640566 },
+    "18/36": { leLat: 35.25643977, leLon: -97.47311438, heLat: 35.24215819, heLon: -97.4730123 },
+  },
+  KMQY: {
+    "01/19": { leLat: 36.00062283, leLon: -86.5211455, heLat: 36.0158188, heLon: -86.51979441 },
+    "14/32": { leLat: 36.01783636, leLon: -86.52871844, heLat: 36.00113777, heLon: -86.51093775 },
+  },
+  KASH: {
+    "14/32": { leLat: 42.78686061, leLon: -71.52349963, heLat: 42.77796641, heLon: -71.504692 },
+  },
+  KJQF: {
+    "02/20": { leLat: 35.3777725, leLon: -80.71138627, heLat: 35.39776777, heLon: -80.7068783 },
+  },
+  KBZN: {
+    "03/21": { leLat: 45.76884947, leLon: -111.15255252, heLat: 45.77391686, heLon: -111.14512052 },
+    "11/29": { leLat: 45.78148888, leLon: -111.15215277, heLat: 45.77156666, heLon: -111.13835277 },
+    "12/30": { leLat: 45.78808538, leLon: -111.16648172, heLat: 45.77041438, heLon: -111.1418895 },
+  },
+  KSWO: {
+    "04/22": { leLat: 36.15536811, leLon: -97.09056758, heLat: 36.16516741, heLon: -97.07869119 },
+    "17/35": { leLat: 36.17231197, leLon: -97.08685794, heLat: 36.15198322, heLon: -97.08663677 },
+  },
+  KFDK: {
+    "05/23": { leLat: 39.40835036, leLon: -77.381814, heLat: 39.42049872, heLon: -77.36844005 },
+    "12/30": { leLat: 39.42338147, leLon: -77.37981983, heLat: 39.41905652, heLon: -77.36836591 },
+  },
+  KSQL: {
+    "12/30": { leLat: 37.51453516, leLon: -122.25255625, heLat: 37.50918713, heLon: -122.24650625 },
+  },
+  KCHD: {
+    "04L/22R": { leLat: 33.26411308, leLon: -111.81995238, heLat: 33.27194836, heLon: -111.80898594 },
+    "04R/22L": { leLat: 33.26572486, leLon: -111.814163, heLat: 33.27439244, heLon: -111.80202622 },
+  },
+  KGEU: {
+    "01/19": { leLat: 33.51805983, leLon: -112.30021538, heLat: 33.53576322, heLon: -112.29004005 },
+  },
+  KTTA: {
+    "03/21": { leLat: 35.57410361, leLon: -79.10525577, heLat: 35.59077516, heLon: -79.09741916 },
+  },
+  KMBT: {
+    "18/36": { leLat: 35.8851698, leLon: -86.37712177, heLat: 35.87213497, heLon: -86.37781463 },
+  },
+  KEZM: {
+    "02/20": { leLat: 32.207775, leLon: -83.13145805, heLat: 32.225015, heLon: -83.12587405 },
+  },
+  KMKT: {
+    "04/22": { leLat: 44.21535577, leLon: -93.92497622, heLat: 44.22279113, heLon: -93.91375733 },
+    "15/33": { leLat: 44.23319852, leLon: -93.92465955, heLat: 44.21685061, heLon: -93.91384611 },
+  },
+  KLGU: {
+    "10/28": { leLat: 41.79095966, leLon: -111.86509566, heLat: 41.78499083, heLon: -111.85246388 },
+    "17/35": { leLat: 41.80584494, leLon: -111.84764025, heLat: 41.78112527, heLon: -111.84920869 },
+  },
+  KDUA: {
+    "17/35": { leLat: 33.94903925, leLon: -96.39499041, heLat: 33.93035552, heLon: -96.39512477 },
+  },
+  KRCM: {
+    "01/19": { leLat: 38.7804238, leLon: -93.80349994, heLat: 38.79185508, heLon: -93.80141886 },
+    "14/32": { leLat: 38.78403669, leLon: -93.8067848, heLat: 38.77839491, heLon: -93.80010877 },
+  },
+  KAWO: {
+    "11/29": { leLat: 48.16167722, leLon: -122.16878886, heLat: 48.15588188, heLon: -122.157372 },
+    "16/34": { leLat: 48.16934525, leLon: -122.15652688, heLat: 48.15473177, heLon: -122.15618258 },
+  },
+  KEUL: {
+    "12/30": { leLat: 43.64719286, leLon: -116.64309511, heLat: 43.63650416, heLon: -116.62843438 },
   },
   OMDB: {
     "12L/30R": { leLat: 25.26462745666504, leLon: 55.35042190551758, heLat: 25.247709274291992, heLon: 55.38093185424805 },

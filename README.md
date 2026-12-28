@@ -1,6 +1,6 @@
 # ATC Decision-Support Prototype
 
-A research prototype exploring whether air traffic control conflict alerting can be built from a population of small, independent, deterministic detectors rather than a single monolithic rule function. It ships a browser application that runs twenty-eight scenarios: nine reconstruct publicly documented aviation incidents, eight as detection shape checks and one, American 11 in 2001, as a documented blind spot the population is asserted NOT to see. An eleven-scenario negative-control corpus covers events that resolved safely. A live mode ingests ADS-B and METAR for twenty-five airports, eighteen US and seven international.
+A research prototype exploring whether air traffic control conflict alerting can be built from a population of small, independent, deterministic detectors rather than a single monolithic rule function. It ships a browser application that runs twenty-eight scenarios: nine reconstruct publicly documented aviation incidents, eight as detection shape checks and one, American 11 in 2001, as a documented blind spot the population is asserted NOT to see. An eleven-scenario negative-control corpus covers events that resolved safely. A live mode ingests ADS-B and METAR for forty-five airports, thirty-eight US and seven international.
 
 This is not certified software and is not usable for operational air traffic control. Read the limitations below before drawing conclusions from anything it prints.
 
