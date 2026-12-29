@@ -17,9 +17,10 @@ it, and the prior-art sweep supplied the doctrine:
   Every admitted pair in both windows, 189 and 124, formed under VFR. The
   residual was legal visual-approach spacing read as violation.
 
-The detector now caps a radar-floor violation at warning under VMC and states
-why (rules.ts, `visualSeparationMayApply`); a stated wake minimum keeps its
-severity in every condition. The remaining test is the contrast: the
+Since 2026-12-30 the detector does not raise a radar-floor violation under
+VMC (rules.ts, `visualSeparationMayApply`); before that it capped it at
+warning and stated why. A stated wake minimum keeps its severity in every
+condition. The remaining test is the contrast: the
 hypothesis predicts a lower violation rate under IMC, both windows were
 essentially all-VFR (two MVFR snapshots in 1,823), and no IMC window has been
 sampled. OpenSky historical access would allow choosing an IMC day on purpose;

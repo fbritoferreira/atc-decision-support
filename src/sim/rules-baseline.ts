@@ -138,14 +138,15 @@ export const runBaselineRules = (state: SimState): Alert[] => {
             : RADAR_MIN_NM;
       if (gap < required) {
         // Same revision as rules.ts: in visual conditions a violation of the
-        // radar floor (no stated wake minimum) caps at warning, because the
+        // radar floor (no stated wake minimum) is not raised, because the
         // trailing pilot may hold visual separation, which voids the minimum
-        // and is unobservable from surveillance.
+        // and is unobservable from surveillance. Capped at warning until
+        // 2026-12-30.
         const vmc = state.weather.condition === "VFR" || state.weather.condition === "MVFR";
-        const demoted = vmc && wakeMin === null;
+        if (vmc && wakeMin === null) continue;
         alerts.push({
           id: `wake-${rwy}-${lead.id}-${trail.id}`,
-          severity: demoted ? "warning" : gap < required - 1 ? "critical" : "warning",
+          severity: gap < required - 1 ? "critical" : "warning",
           category: "wake-spacing",
           title: `${trail.callsign} too close behind ${lead.callsign} on ${rwy}`,
           detail: `In-trail ${gap.toFixed(1)} NM, ${required} NM required for ${lead.aircraft} (CWT ${leadCat ?? "?"}) → ${trail.aircraft} (CWT ${trailCat ?? "?"})`,
