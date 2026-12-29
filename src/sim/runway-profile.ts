@@ -283,6 +283,9 @@ export const lowOffLane = (state: Reads, onLane: ReadonlySet<string>): { id: str
   });
 };
 
+/** How far past a runway end an aircraft rolling along the centreline is still drawn on that runway. 1,500 ft. */
+const RAN_OFF_NM = 1500 / 6076.12;
+
 export const runwayProfiles = (state: Reads): RunwayProfile[] => {
   const airport = AIRPORTS[state.sectorId.slice(0, 4)];
   const surveyed = airport ? airportEndGeometries(airport) : [];
@@ -348,7 +351,14 @@ export const runwayProfiles = (state: Reads): RunwayProfile[] => {
       // Where it is decides the lane, ahead of which runway it was given:
       // an aircraft lined up on the wrong runway belongs on the one it is on.
       if (onGround) {
-        if (off > ON_STRIP_NM || a < -ON_STRIP_NM || a > lengthNm + ON_STRIP_NM) continue;
+        // Past an end, still on the centreline, pointed along it and at
+        // rolling speed: it has run off the pavement, and the lane is where
+        // it was last. Lexington's last frame had the aircraft at 127 kt
+        // beyond the end of 26 and the lane for 26 empty.
+        // ponytail: 1,500 ft is a choice, not a surveyed overrun area.
+        const offEnd = a < -ON_STRIP_NM || a > lengthNm + ON_STRIP_NM;
+        const ranOff = f.speedKts >= ROLLING_KT && Math.abs(alongCourse) >= ALIGNED_COS && a > -RAN_OFF_NM && a < lengthNm + RAN_OFF_NM;
+        if (off > ON_STRIP_NM || (offEnd && !ranOff)) continue;
       } else if (mine) {
         if (off > ASSIGNED_HALF_WIDTH_NM) continue;
       } else if (off > UNASSIGNED_HALF_WIDTH_NM || Math.abs(alongCourse) < ALIGNED_COS) continue;
