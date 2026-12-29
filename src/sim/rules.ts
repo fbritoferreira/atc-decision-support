@@ -505,7 +505,12 @@ const wakeArrivalPairs = (state: SimState): WakePair[] =>
  * suppressed when visual separation is applied.
  *
  * So under VMC, a violation of the radar floor (a pair the wake table itself
- * does not constrain) caps at warning and says why. A violation of a stated
+ * does not constrain) is not raised. Until 2026-12-30 it was capped at warning
+ * with the reason stated. A researcher in wake separation, asked whether the
+ * alert measured wake risk, answered that spacing below the minima is ordinary
+ * once the pilot holds separation, and the pooled pair dumps agree: of the 53
+ * violating pairs among 142 admitted, 45 were against the 2.5 NM floor and 33
+ * were short by under half a mile. The gap stays on the runway lane as a number. A violation of a stated
  * wake minimum keeps its severity in every condition: visual separation
  * transfers wake responsibility to the pilot, but a pair inside the wake
  * table's own minimum is worth the operator's attention regardless of who
@@ -521,13 +526,13 @@ const detectWakeSpacing = (state: SimState): Alert[] => {
     {
       if (gap < required) {
         const floorGoverned = wakeMinimumNm(lead, trail) === null;
-        const demoted = vmc && floorGoverned;
+        if (vmc && floorGoverned) continue;
         // One mile inside the requirement is the critical line: at 150 kt
         // that is 24 seconds of margin, and the follower is committed.
         const baseSeverity: Alert["severity"] = gap < required - 1 ? "critical" : "warning";
         alerts.push({
           id: `wake-${rwy}-${lead.id}-${trail.id}`,
-          severity: demoted ? "warning" : baseSeverity,
+          severity: baseSeverity,
           category: "wake-spacing",
           title: `${trail.callsign} too close behind ${lead.callsign} on ${rwy}`,
           detail: `In-trail ${gap.toFixed(1)} NM, ${required} NM required for ${lead.aircraft} (CWT ${cwtFromType(lead.aircraft) ?? "?"}) → ${trail.aircraft} (CWT ${cwtFromType(trail.aircraft) ?? "?"})`,
@@ -535,11 +540,7 @@ const detectWakeSpacing = (state: SimState): Alert[] => {
           reason:
             wakeMinimumNm(lead, trail) !== null
               ? `Wake turbulence separation on approach: a CWT category ${cwtFromType(lead.aircraft)} leader requires ${required} NM ahead of a category ${cwtFromType(trail.aircraft)} (FAA JO 7110.65 5-5-4, TBL 5-5-2).`
-              : `No wake minimum applies to this pair; radar separation of ${required} NM governs (FAA JO 7110.65 5-5-4).${
-                  vmc
-                    ? " Conditions are visual: if the trailing pilot has accepted visual separation, this minimum does not apply to the pair (JO 7110.65 7-2-1), which is unobservable from surveillance."
-                    : ""
-                }`,
+              : `No wake minimum applies to this pair; radar separation of ${required} NM governs (FAA JO 7110.65 5-5-4).`,
           suggestedAction: `Vector ${trail.callsign} for 360° or reduce to 180 kt; consider re-sequencing to another runway if one is available.`,
           createdAtTick: state.tick,
           runwayId: rwy,

@@ -2179,12 +2179,19 @@ describe("parallel-approach lateral clustering (Table 2 follow-up)", () => {
     ],
     gates: [],
     weather: {
-      windDirDeg: 270, windKts: 5, gustsKts: 5, visibilityNm: 10,
-      ceilingFt: 20000, condition: "VFR", precipitation: "none",
+      // Instrument conditions: since 2026-12-30 a radar-floor shortfall in
+      // visual conditions is not raised, and these tests are about pairing.
+      windDirDeg: 270, windKts: 5, gustsKts: 5, visibilityNm: 2,
+      ceilingFt: 800, condition: "IFR", precipitation: "none",
     },
     alerts: [],
     speed: 1,
     trails: {},
+  });
+
+  const visual = (s: import("./types").SimState): import("./types").SimState => ({
+    ...s,
+    weather: { ...s.weather, condition: "VFR", visibilityNm: 10, ceilingFt: 20000 },
   });
 
   const wakeAlerts = (alerts: import("./types").Alert[]) =>
@@ -2277,27 +2284,23 @@ describe("parallel-approach lateral clustering (Table 2 follow-up)", () => {
   // unobservable from surveillance; measured on two 24-hour windows, every
   // admitted wake pair formed under VFR and 45 of 46 post-correction
   // violations were against the radar floor, not a wake minimum. So a floor
-  // violation in VMC caps at warning; the same geometry under IFR, where
+  // violation in VMC is not raised (it was capped at warning until
+  // 2026-12-30); the same geometry under IFR, where
   // visual separation cannot be in play, keeps its computed severity; and a
   // stated wake-table minimum keeps severity in every condition.
-  it("a radar-floor violation in visual conditions caps at warning", () => {
+  it("a radar-floor violation in visual conditions is not raised", () => {
     // Two F-category aircraft 1.2 NM apart on short final: floor-governed,
     // more than a mile inside 2.5 NM, so critical by the distance test alone.
     const alerts = wakeAlerts(
-      runAllRules(katlState([finalArr("a", -6, 0.01), finalArr("b", -7.2, -0.036)])),
+      runAllRules(visual(katlState([finalArr("a", -6, 0.01), finalArr("b", -7.2, -0.036)]))),
     );
-    expect(alerts).toHaveLength(1);
-    expect(alerts[0].severity).toBe("warning");
-    expect(alerts[0].reason).toContain("visual separation");
+    expect(alerts).toHaveLength(0);
   });
 
   it("the same floor violation under IFR keeps its severity", () => {
-    const st = katlState([finalArr("a", -6, 0.01), finalArr("b", -7.2, -0.036)]);
-    const ifr = {
-      ...st,
-      weather: { ...st.weather, condition: "IFR" as const, visibilityNm: 2, ceilingFt: 800 },
-    };
-    const alerts = wakeAlerts(runAllRules(ifr));
+    const alerts = wakeAlerts(
+      runAllRules(katlState([finalArr("a", -6, 0.01), finalArr("b", -7.2, -0.036)])),
+    );
     expect(alerts).toHaveLength(1);
     expect(alerts[0].severity).toBe("critical");
   });
@@ -2309,7 +2312,7 @@ describe("parallel-approach lateral clustering (Table 2 follow-up)", () => {
     // critical whatever the weather.
     const lead = { ...finalArr("h", -6, 0.01), aircraft: "B772" };
     const trail = finalArr("m", -9.5, -0.112);
-    const alerts = wakeAlerts(runAllRules(katlState([lead, trail])));
+    const alerts = wakeAlerts(runAllRules(visual(katlState([lead, trail]))));
     expect(alerts).toHaveLength(1);
     expect(alerts[0].severity).toBe("critical");
   });
@@ -2505,8 +2508,10 @@ describe("wake pairing requires establishment on final", () => {
     ],
     gates: [],
     weather: {
-      windDirDeg: 270, windKts: 5, gustsKts: 5, visibilityNm: 10,
-      ceilingFt: 20000, condition: "VFR", precipitation: "none",
+      // Instrument conditions: since 2026-12-30 a radar-floor shortfall in
+      // visual conditions is not raised, and these tests are about pairing.
+      windDirDeg: 270, windKts: 5, gustsKts: 5, visibilityNm: 2,
+      ceilingFt: 800, condition: "IFR", precipitation: "none",
     },
     alerts: [],
     speed: 1,
