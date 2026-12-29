@@ -1,5 +1,7 @@
+import { projectionBasis } from "#/sim/alert-basis";
+import { pictureAge } from "#/sim/picture-age";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { AlertsSidebar } from "#/components/AlertsSidebar";
@@ -150,6 +152,13 @@ function LiveDashboard({ icao }: { icao: string }) {
   const [hovered, setHovered] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const highlighted = hovered.length > 0 ? hovered : selected;
+  // The age of the picture counts up between polls.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const { old, words: oldWords } = pictureAge(state, now);
 
   const toggleSelect = (id: string) => {
     setSelected((prev) =>
@@ -163,7 +172,7 @@ function LiveDashboard({ icao }: { icao: string }) {
         {apt.name} ({apt.icao}) live air traffic
       </h1>
       <GuideStrip mode="live" />
-      <div className="relative flex flex-col lg:min-h-0 lg:flex-1">
+      <main className="relative flex flex-col lg:min-h-0 lg:flex-1">
         {/* The position's nameplate sits on the scope, top left, in place of
             a header row: which tower, the time, and how fresh the feed is. */}
         <header className="panel flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 lg:absolute lg:top-3 lg:left-3 lg:z-10">
@@ -181,12 +190,19 @@ function LiveDashboard({ icao }: { icao: string }) {
             {state.liveError
               ? `feed error: ${state.liveError}`
               : state.liveUpdatedAt
-                ? `${state.liveStale ? "STALE, " : "live, "}updated ${Math.max(0, Math.floor((Date.now() - state.liveUpdatedAt) / 1000))}s ago`
+                ? `${state.liveStale ? "STALE, " : "live, "}updated ${Math.max(0, Math.floor((now - state.liveUpdatedAt) / 1000))}s ago`
                 : state.flights.length > 0
                   ? "live, age unknown"
                   : "connecting"}
           </span>
           <AirportSwitcher active={icao} />
+          <Link
+            to="/tower/$airport"
+            params={{ airport: apt.icao }}
+            className="text-[13px] text-[var(--color-text-dim)] underline underline-offset-4 hover:text-[var(--color-text)]"
+          >
+            By runway
+          </Link>
           <Link to="/" className="text-[13px] text-[var(--color-text-dim)] underline underline-offset-4 hover:text-[var(--color-text)]">
             Replays
           </Link>
@@ -199,13 +215,20 @@ function LiveDashboard({ icao }: { icao: string }) {
           </Link>
         </header>
 
+      {/* Drawn as old, and said so across the scope: the cards below it tell a
+          controller what to do, from wherever the aircraft were. */}
+      {old && (
+        <p role="status" className="pointer-events-none m-0 bg-black px-4 py-2 text-center text-lg font-bold lg:absolute lg:inset-x-0 lg:top-1/3 lg:z-20 lg:text-2xl">
+          {oldWords}
+        </p>
+      )}
       {/* A stale picture still has traffic in it and stays on screen labelled
           STALE; only a refusal with nothing cached behind it gets the panel,
           because that is the case where the scope would otherwise be blank. */}
       {state.liveError && state.flights.length === 0 ? (
         <FeedUnavailable error={state.liveError} />
       ) : (
-      <div className="flex flex-col lg:min-h-0 lg:flex-1 lg:flex-row">
+      <div className={`flex flex-col lg:min-h-0 lg:flex-1 lg:flex-row ${old ? "opacity-40" : ""}`}>
         <div className="flex flex-col lg:min-h-0 lg:flex-1">
           <div className="relative flex flex-col lg:min-h-0 lg:flex-1">
             <div className="flex h-[min(92vw,60vh)] flex-col lg:h-auto lg:min-h-0 lg:flex-1">
@@ -216,6 +239,7 @@ function LiveDashboard({ icao }: { icao: string }) {
                 alerts={state.alerts}
                 tracked={state.trackedAlerts}
                 onHover={setHovered}
+                basisOf={(a) => projectionBasis(a, state)}
                 storageKey={state.tick > 0 && state.sectorId.split(" ")[0] === apt.icao ? `atc-acks:${apt.icao}` : undefined}
               />
             </div>
@@ -232,7 +256,7 @@ function LiveDashboard({ icao }: { icao: string }) {
         </div>
       </div>
       )}
-      </div>
+      </main>
     </div>
   );
 }

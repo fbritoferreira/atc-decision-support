@@ -15,6 +15,7 @@ import { Route as SquawksRouteImport } from './routes/squawks'
 import { Route as LiveIndexRouteImport } from './routes/live.index'
 import { Route as LiveAirportRouteImport } from './routes/live.$airport'
 import { Route as ReplayIdRouteImport } from './routes/replay.$id'
+import { Route as TowerAirportRouteImport } from './routes/tower.$airport'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,6 +47,11 @@ const ReplayIdRoute = ReplayIdRouteImport.update({
   path: '/replay/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TowerAirportRoute = TowerAirportRouteImport.update({
+  id: '/tower/$airport',
+  path: '/tower/$airport',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -53,6 +59,7 @@ export interface FileRoutesByFullPath {
   '/squawks': typeof SquawksRoute
   '/live/$airport': typeof LiveAirportRoute
   '/replay/$id': typeof ReplayIdRoute
+  '/tower/$airport': typeof TowerAirportRoute
   '/live/': typeof LiveIndexRoute
 }
 export interface FileRoutesByTo {
@@ -61,6 +68,7 @@ export interface FileRoutesByTo {
   '/squawks': typeof SquawksRoute
   '/live/$airport': typeof LiveAirportRoute
   '/replay/$id': typeof ReplayIdRoute
+  '/tower/$airport': typeof TowerAirportRoute
   '/live': typeof LiveIndexRoute
 }
 export interface FileRoutesById {
@@ -70,14 +78,28 @@ export interface FileRoutesById {
   '/squawks': typeof SquawksRoute
   '/live/$airport': typeof LiveAirportRoute
   '/replay/$id': typeof ReplayIdRoute
+  '/tower/$airport': typeof TowerAirportRoute
   '/live/': typeof LiveIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/about' | '/squawks' | '/live/$airport' | '/replay/$id' | '/live/'
+    | '/'
+    | '/about'
+    | '/squawks'
+    | '/live/$airport'
+    | '/replay/$id'
+    | '/tower/$airport'
+    | '/live/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/about' | '/squawks' | '/live/$airport' | '/replay/$id' | '/live'
+  to:
+    | '/'
+    | '/about'
+    | '/squawks'
+    | '/live/$airport'
+    | '/replay/$id'
+    | '/tower/$airport'
+    | '/live'
   id:
     | '__root__'
     | '/'
@@ -85,6 +107,7 @@ export interface FileRouteTypes {
     | '/squawks'
     | '/live/$airport'
     | '/replay/$id'
+    | '/tower/$airport'
     | '/live/'
   fileRoutesById: FileRoutesById
 }
@@ -94,6 +117,7 @@ export interface RootRouteChildren {
   SquawksRoute: typeof SquawksRoute
   LiveAirportRoute: typeof LiveAirportRoute
   ReplayIdRoute: typeof ReplayIdRoute
+  TowerAirportRoute: typeof TowerAirportRoute
   LiveIndexRoute: typeof LiveIndexRoute
 }
 
@@ -141,6 +165,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReplayIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tower/$airport': {
+      id: '/tower/$airport'
+      path: '/tower/$airport'
+      fullPath: '/tower/$airport'
+      preLoaderRoute: typeof TowerAirportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -150,6 +181,7 @@ const rootRouteChildren: RootRouteChildren = {
   SquawksRoute: SquawksRoute,
   LiveAirportRoute: LiveAirportRoute,
   ReplayIdRoute: ReplayIdRoute,
+  TowerAirportRoute: TowerAirportRoute,
   LiveIndexRoute: LiveIndexRoute,
 }
 export const routeTree = rootRouteImport

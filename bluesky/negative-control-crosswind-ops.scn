@@ -1,5 +1,5 @@
 # Negative Control · Crosswind inside limits
-# Sustained crosswind component ~22 kts against a 25 kt limit. Expected output: no alerts.
+# Sustained crosswind component ~22 kt against a 25 kt limit. Expected output: no alerts.
 # Exported from the ATC prototype scenario "negative-control-crosswind-ops" by
 # scripts/export-bluesky-scn.mjs. Regenerate rather than edit.
 00:00:00.00>PAN 42.365600,-71.009600

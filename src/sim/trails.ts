@@ -18,7 +18,7 @@ export const updateTrails = (
     }
     const existing = prev[f.id] ?? [];
     const last = existing[existing.length - 1];
-    const point: TrailPoint = { x: f.positionNm.x, y: f.positionNm.y, alt: f.altitudeFt };
+    const point: TrailPoint = { x: f.positionNm.x, y: f.positionNm.y, alt: f.altitudeFt, track: f.headingDeg };
     const moved = !last || Math.hypot(last.x - point.x, last.y - point.y) > 0.05;
     const updated = moved ? [...existing, point].slice(-MAX_POINTS) : existing;
     next[f.id] = updated;

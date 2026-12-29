@@ -254,7 +254,7 @@ export const runBaselineRules = (state: SimState): Alert[] => {
         id: `cw-${r.id}`,
         severity: cw > CW_LIMIT + 5 ? "critical" : "warning",
         category: "crosswind",
-        title: `Crosswind ${cw.toFixed(0)} kts on ${r.id}`,
+        title: `Crosswind ${cw.toFixed(0)} kt on ${r.id}`,
         detail: `Wind ${state.weather.windDirDeg}°/${state.weather.windKts}G${state.weather.gustsKts}`,
         flightIds: using.map((f) => f.id),
         reason: `Type-certificate crosswind limit.`,

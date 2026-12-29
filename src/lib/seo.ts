@@ -58,7 +58,7 @@ function websiteNode() {
     "@type": "WebSite",
     "@id": WEBSITE_ID,
     url: `${SITE_URL}/`,
-    name: `${APP_NAME} — live demo`,
+    name: `${APP_NAME}, live demo`,
     description: APP_TAGLINE,
     publisher: { "@id": PERSON_ID },
     inLanguage: "en-GB",
@@ -115,7 +115,7 @@ export function seo(options: SeoOptions) {
 
   const description = truncate(rawDescription);
   const url = canonicalFor(path);
-  const fullTitle = path === "/" ? title : `${title} — ${APP_NAME}`;
+  const fullTitle = path === "/" ? title : `${title} | ${APP_NAME}`;
 
   const trail = [{ name: "Home", path: "/" }, ...breadcrumb];
   const breadcrumbNode =
@@ -175,7 +175,7 @@ export function seo(options: SeoOptions) {
         : "index, follow, max-image-preview:large, max-snippet:-1",
     },
     { property: "og:type", content: "website" },
-    { property: "og:site_name", content: `${APP_NAME} — live demo` },
+    { property: "og:site_name", content: `${APP_NAME}, live demo` },
     { property: "og:title", content: fullTitle },
     { property: "og:description", content: description },
     { property: "og:url", content: url },

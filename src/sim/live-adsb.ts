@@ -276,6 +276,8 @@ const adsbToFlight = (
   rec: AdsbRecord,
   airport: Airport,
   previous?: Flight["type"],
+  /** The runway this contact had in the previous picture, when it was a departure there. */
+  leftFrom?: string,
 ): Flight | null => {
   if (rec.lat === undefined || rec.lon === undefined) return null;
   if (typeof rec.alt_baro !== "number" && rec.alt_baro !== "ground") return null;
@@ -361,9 +363,18 @@ const adsbToFlight = (
   // like with like, which is a data-model change to carry true courses on the
   // runway record. See docs/departure-attribution-identity.md.
   const attributable = arrival || phase === "departed";
+  // A departure keeps the runway it was first given. Inferred afresh from each
+  // position, the label followed the aircraft's turn after take-off onto
+  // whichever runway's line it happened to be crossing: in the Atlanta
+  // recording of 2026-12-28, six departures changed runway in the air, one of
+  // them twice (27R, then 27L, then 28).
+  // ponytail: the label is carried by the previous picture, so a departure
+  // missing from one snapshot is inferred afresh in the next; two of that
+  // recording's eleven still change runway that way. A per-aircraft memory in
+  // the reducer would close it.
   const assignedRunway =
     attributable && distNm < ATTRIBUTION_RANGE_NM
-      ? inferRunway(heading, alt, airport.runways, airportEndGeometries(airport), pos, departure)
+      ? ((departure ? leftFrom : undefined) ?? inferRunway(heading, alt, airport.runways, airportEndGeometries(airport), pos, departure))
       : undefined;
 
   return {
@@ -390,6 +401,14 @@ const adsbToFlight = (
 const SURFACE_HALF_WIDTH_NM = 100 / 6076.12;
 /** Track within this of a runway's course counts as moving along it. */
 const SURFACE_COURSE_GATE_DEG = 20;
+/**
+ * The most a magnetic heading is taken to differ from a true one. The vendored
+ * declinations run from -13.95 to 14.97 over the 45 airports here.
+ * ponytail: one number, not the airport's own declination; converting the
+ * heading with MAGNETIC_DECLINATION_DEG is the upgrade, and wants costing on
+ * recorded traffic first.
+ */
+const MAX_VARIATION_DEG = 20;
 /**
  * A position older than this is not placed on a runway. A taxiing aircraft
  * leaves the rectangle in a few seconds, and an old position would hold it
@@ -420,18 +439,22 @@ export const surfaceContactsOf = (rec: AdsbRecord, airport: Airport): SurfaceCon
     if (!second || crossTrackToEndNm(pos, first) > SURFACE_HALF_WIDTH_NM) continue;
     const alongNm = -alongTrackToThresholdNm(pos, first);
     if (alongNm < 0 || alongNm > -alongTrackToThresholdNm(second.threshold, first)) continue;
+    const direction = off(first.trueCourseDeg) < SURFACE_COURSE_GATE_DEG ? 1 : off(second.trueCourseDeg) < SURFACE_COURSE_GATE_DEG ? -1 : 0;
+    // "Along neither" from a magnetic heading alone is not a finding when it
+    // is near the gate: the courses are true and variation reaches 13 degrees
+    // at New York. It is reported as not known, like no heading at all. Well
+    // off both ends it is a finding whatever the variation: 90 degrees off
+    // magnetic is at least 70 off true.
+    const onlyMagnetic = rec.track === undefined && rec.true_heading === undefined;
+    const nearGate = Math.min(off(first.trueCourseDeg), off(second.trueCourseDeg)) < SURFACE_COURSE_GATE_DEG + MAX_VARIATION_DEG;
     out.push({
       id: rec.hex,
       callsign: (rec.flight ?? rec.r ?? rec.hex).trim(),
       runwayId: first.runwayId,
       alongNm,
       speedKts: rec.gs ?? 0,
-      direction:
-        off(first.trueCourseDeg) < SURFACE_COURSE_GATE_DEG
-          ? 1
-          : off(second.trueCourseDeg) < SURFACE_COURSE_GATE_DEG
-            ? -1
-            : 0,
+      direction,
+      ...((track === undefined || (direction === 0 && onlyMagnetic && nearGate)) && { noHeading: true as const }),
       altitudeFt: rec.alt_baro === "ground" ? undefined : rec.alt_baro,
     });
   }
@@ -492,6 +515,8 @@ export type LiveTrafficResult = {
   surface: SurfaceContact[];
   /** Every airborne contact on short final to a runway. */
   onFinal: FinalContact[];
+  /** The address of every contact whose position is fresh enough to place it on a runway or off one, classified or not. */
+  heard: string[];
   /**
    * Seconds since the edge proxy fetched this picture from the upstream feed,
    * from its `x-proxy-age` header, or undefined when that header is absent
@@ -531,9 +556,10 @@ export const fetchLiveTrafficDetailed = async (
   const data: AdsbResponse = await res.json();
   const records = currentRecords(data.ac ?? [], maxAgeS);
   const flights: Flight[] = [];
-  const previousClass = new Map(previous.map((f) => [f.id, f.type]));
+  const before = new Map(previous.map((f) => [f.id, f]));
   for (const rec of records) {
-    const f = adsbToFlight(rec, airport, previousClass.get(rec.hex));
+    const was = before.get(rec.hex);
+    const f = adsbToFlight(rec, airport, was?.type, was?.type === "departure" ? was.assignedRunway : undefined);
     if (f) flights.push(f);
   }
   // The proxy has always set these two headers and nothing has ever read them.
@@ -557,6 +583,12 @@ export const fetchLiveTrafficDetailed = async (
     contacts: records.length,
     surface: records.flatMap((rec) => surfaceContactsOf(rec, airport)),
     onFinal: records.flatMap((rec) => finalContactsOf(rec, airport)),
+    // Held to the age a runway contact is held to. At the picture's own
+    // limit, an aircraft on a runway whose position was eleven seconds old
+    // was heard and on no list, and the screen took it to have left: in the
+    // LaGuardia recording of 2025 both aircraft went from the runway's lane
+    // for the ten seconds before the take-off roll.
+    heard: records.filter((rec) => rec.lat !== undefined && rec.lon !== undefined && (rec.seen_pos ?? 0) <= SURFACE_MAX_AGE_S).map((rec) => rec.hex),
     ageSeconds,
     stale: res.headers.get("x-proxy-stale") === "true",
   };

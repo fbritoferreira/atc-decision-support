@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import { devtools } from "@tanstack/devtools-vite";
 import { AIRPORTS } from "./src/sim/airports";
 import { SCENARIOS } from "./src/sim/scenarios";
-import { RECORDED_REPLAYS } from "./src/sim/recorded-replays";
+import { ALL_RECORDINGS } from "./src/sim/recorded-replays";
 
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 
@@ -39,7 +39,7 @@ const config = defineConfig({
           path: `/replay/${s.id}`,
           prerender: { enabled: true },
         })),
-        ...RECORDED_REPLAYS.map((r) => ({
+        ...ALL_RECORDINGS.map((r) => ({
           path: `/replay/${r.id}`,
           prerender: { enabled: true },
         })),

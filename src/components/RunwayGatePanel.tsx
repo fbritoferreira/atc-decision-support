@@ -1,4 +1,5 @@
 import { runwayPictures } from "#/sim/runway-picture";
+import { RunwayStrip } from "./RunwayStrip";
 import type { SimState } from "#/sim/types";
 import { alertTiers, TIER_COLOR } from "./RadarMap";
 
@@ -8,61 +9,54 @@ type Props = {
   weather?: boolean;
 };
 
-// One line under the scope: each runway, who is on it and who is about to
-// be, then the weather. It was a three-column panel with a gate grid in the
-// middle; gates are ground control's, not the tower's, and the panel cost the
-// scope a fifth of its height.
+// Under the scope: each runway drawn to scale with what is on it and what is
+// closing on it, then the weather. It was a line of text; text has to be read
+// one item at a time, and a drawing is taken in at a glance from across a
+// room. Before that it was a three-column panel with a gate grid; gates are
+// ground control's, not the tower's.
 export function RunwayGatePanel({ state, weather = true }: Props) {
   const w = state.weather;
   const field = state.sectorId.split(" ")[0];
   const rwyTiers = alertTiers(state.alerts).runways;
   const pictures = runwayPictures(state);
   // Alerts name a runway by its strip ("13/31") or by one end ("13").
-  const tierOf = (id: string) => [id, ...id.split("/")].map((k) => rwyTiers.get(k)).find(Boolean);
+  // Only a warning or a critical colours a runway. An advisory is a remark
+  // about flow, and painting the runway for it spends the one signal the
+  // drawing has on the alert least likely to need it.
+  const tierOf = (id: string) =>
+    [id, ...id.split("/")].map((k) => rwyTiers.get(k)).find((t) => t === "warning" || t === "critical");
+  const drawn = state.runways.some((r) => pictures.get(r.id)?.lengthNm !== undefined);
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-[var(--color-line)] bg-[var(--color-panel)] px-4 py-2 font-mono text-[13px]">
-      {/* Always on, and never an alert: who is on each runway and who is
-          about to be. No hue of its own, since colour is the alerts'; a
-          runway with an aircraft on it and an arrival closing is set bold.
-          The feed carries transponders only, so an empty runway shows
-          nothing after its name and is never called clear. */}
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-0 border-t border-[var(--color-line)] bg-[var(--color-panel)] px-4 py-1 font-mono text-[13px]">
       {state.runways.map((r) => {
         const p = pictures.get(r.id);
         const tier = tierOf(r.id);
-        // A departure holding for the runway, where the state models one.
-        const queued = state.flights.find(
-          (f) => f.assignedRunway === r.id && f.phase === "queued" && !p?.on.some((c) => c.id === f.id),
+        if (p?.lengthNm !== undefined)
+          return <RunwayStrip key={r.id} id={r.id} picture={p} tierColor={tier ? TIER_COLOR[tier] : undefined} />;
+        // No surveyed strip for this runway: say it in words, as before.
+        const using = state.flights.find(
+          (f) => f.assignedRunway === r.id && (f.phase === "final" || f.phase === "queued"),
         );
         return (
-          <span key={r.id} className={`flex items-baseline gap-2 whitespace-nowrap ${p?.closing ? "font-bold" : ""}`}>
+          <span key={r.id} className="flex items-baseline gap-2 whitespace-nowrap">
             <span className="font-bold text-[var(--color-text)]" style={tier ? { color: TIER_COLOR[tier] } : undefined}>
               {r.id}
             </span>
-            <span className="font-normal text-[var(--color-text-dim)]">{r.mode}</span>
-            {p?.on.map((c) => (
-              <span key={c.id} className="text-[var(--color-text)]">
-                <span className="font-normal text-[var(--color-text-dim)]">on runway </span>
-                {c.callsign} {Math.round(c.speedKts)} kt
-              </span>
-            ))}
-            {p?.final.map((f) => (
-              <span key={f.id} className="text-[var(--color-text)]">
-                <span className="font-normal text-[var(--color-text-dim)]">final{f.landing === r.id ? "" : ` ${f.landing}`} </span>
-                {f.callsign}
-                {f.toThresholdNm !== undefined && ` ${f.toThresholdNm.toFixed(1)} NM`}
-                {f.seconds !== undefined && ` ${f.seconds} s`}
-                {f.etaMin !== undefined && ` ${f.etaMin.toFixed(1)} min`}
-              </span>
-            ))}
-            {queued && (
-              <span className="text-[var(--color-text)]">
-                <span className="font-normal text-[var(--color-text-dim)]">holding </span>
-                {queued.callsign}
-              </span>
-            )}
+            <span className="text-[var(--color-text-dim)]">{r.mode}</span>
+            {using && <span className="text-[var(--color-text)]">{using.callsign}</span>}
           </span>
         );
       })}
+      {/* What the drawing is made from and what it cannot hold, said once and
+          always: an empty runway here means no transponder was heard on it,
+          which is less than clear. */}
+      {drawn && (
+        <span className="text-xs text-[var(--color-text-dim)]">
+          {/* A scripted reconstruction has no feed to be blind through. */}
+          {state.live && "Transponders only: vehicles and silent aircraft are not drawn. "}
+          Tail: last 15 s. Dashed tick: 40 s out.
+        </span>
+      )}
       {/* On a live picture the weather block is seeded with a default before
           the first METAR arrives, and carried over from the previous airport
           across a switch, so it is shown only once an observation exists for

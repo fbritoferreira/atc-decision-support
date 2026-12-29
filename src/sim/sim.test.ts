@@ -5,7 +5,7 @@
 // pins the ACTUAL behaviour and is labelled as such, rather than being written
 // to fail; the write-up has been corrected to match.
 
-import { precipBbox } from "#/components/RadarMap";
+import { precipBbox, ringLabelBearingDeg } from "#/components/RadarMap";
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // The smoothing tests below annotate their fixtures with this. vitest
@@ -17,6 +17,7 @@ import { RUNWAY_ENDS } from "./runway-ends-data";
 import { radioPicture, REPLAY_TRACKS, trackedState } from "./replay-tracks";
 import { MAGNETIC_DECLINATION_DEG } from "./magnetic-declination-data";
 import { paletteByIndex } from "./runway-colors";
+import { pictureAge } from "./picture-age";
 import { updateTrails } from "./trails";
 import { liveReducer } from "./live-store";
 import { wakeFromType } from "./wake-lookup";
@@ -48,6 +49,7 @@ import {
   runwaysWithTrueCourse,
 } from "./runway-geometry";
 import { inferRunway } from "./runway-infer";
+import { agedBy, lowOffLane, runwayProfiles, surfaceGaps, takingTraffic, whollyBeyondNm, type OnSince } from "./runway-profile";
 import { runBaselineRules } from "./rules-baseline";
 import {
   applySuppression,
@@ -341,6 +343,48 @@ describe("negative-control corpus (Section 6.8)", () => {
       expect(a.severity).toBe("advisory");
       expect(a.reason).toContain("parallel runways");
     }
+    // Atlanta numbers its fifth runway 10/28, two away from 08L/26R, though
+    // the two are surveyed 0.0 degrees apart and 1.76 NM across. Abreast on
+    // their own finals, 3 NM out, level with each other and not closing: the
+    // same ordinary geometry, and until 2026-12-28 a warning, because the
+    // test for a parallel compared runway numbers only.
+    const atl = airportEndGeometries(AIRPORTS.KATL);
+    const [onA, onB] = ["26R", "28"].map((label) => {
+      const end = atl.find((e) => e.endLabel === label);
+      if (!end) throw new Error(`no surveyed end ${label}`);
+      return {
+        ...byId("nominal").flights[0], id: label, callsign: `TST${label}`, type: "arrival" as const, phase: "final" as const,
+        altitudeFt: 2000, speedKts: 140, headingDeg: end.trueCourseDeg, assignedRunway: label,
+        positionNm: { x: end.threshold.x - end.course.x * 3, y: end.threshold.y - end.course.y * 3 },
+      };
+    });
+    const abreast = runAllRules({ ...byId("nominal"), sectorId: "KATL TWR", flights: [onA, onB] }).filter(
+      (x) => x.category === "proximity-conflict",
+    );
+    expect(abreast.map((x) => x.severity)).toEqual(["advisory"]);
+    // An arrival loses its runway label when it passes the threshold. Over
+    // 26R, 0.3 NM in and flying along it, with the other aircraft abeam on
+    // the final for 28, the pair is the same parallel operation. The same
+    // unlabelled aircraft 0.3 NM short of the threshold is over no runway,
+    // and nothing is inferred for it.
+    const beside = (pastNm: number) => {
+      const [r, s28] = ["26R", "28"].map((label) => atl.find((e) => e.endLabel === label));
+      if (!r || !s28) throw new Error("no surveyed end");
+      const pos = { x: r.threshold.x + r.course.x * pastNm, y: r.threshold.y + r.course.y * pastNm };
+      const across = (pos.x - s28.threshold.x) * -s28.course.y + (pos.y - s28.threshold.y) * s28.course.x;
+      return runAllRules({
+        ...byId("nominal"),
+        sectorId: "KATL TWR",
+        flights: [
+          { ...onA, assignedRunway: undefined, positionNm: pos },
+          { ...onB, positionNm: { x: pos.x + s28.course.y * across, y: pos.y - s28.course.x * across } },
+        ],
+      })
+        .filter((x) => x.category === "proximity-conflict")
+        .map((x) => x.severity);
+    };
+    expect(beside(0.3)).toEqual(["advisory"]);
+    expect(beside(-0.3)).toEqual(["warning"]);
   });
 
   it("a converging pair on distinct parallels still escalates to critical", () => {
@@ -417,6 +461,24 @@ describe("negative-control corpus (Section 6.8)", () => {
     };
     const leads = (state: SimState) => wakeCandidatePairs(state).map((p) => p.lead.id);
     const firstLead = wakeCandidatePairs(byId("negative-control-staggered"))[0].lead.id;
+    // The airborne proximity detector reads the same test. Two aircraft a mile
+    // apart, the lower at the given pressure altitude and the other 300 ft
+    // above it: inside the envelope, so a pair unless the lower one is on the
+    // surface. Measured on ordinary traffic at Atlanta on 2026-12-28, 44 of 78
+    // warning-or-critical rows were such pairs, an arrival rolling out or a
+    // departure on its roll against the traffic on the next runway.
+    const airbornePairs = (lowAltFt: number, extra: Partial<SimState>, atNm = 0, aboveFt = 300): number => {
+      const state = byId("negative-control-staggered");
+      const [a, b] = state.flights;
+      return proximityCandidatePairs({
+        ...state,
+        ...extra,
+        flights: [
+          { ...a, phase: "final", positionNm: { x: atNm, y: 0 }, altitudeFt: lowAltFt },
+          { ...b, phase: "final", positionNm: { x: atNm + 1, y: 0 }, altitudeFt: lowAltFt + aboveFt },
+        ],
+      }).length;
+    };
 
     it("drops the pair when the leader is at field level on the local setting", () => {
       // 1,150 ft pressure altitude at a 680 ft field on a 996 hPa day is the
@@ -426,6 +488,7 @@ describe("negative-control corpus (Section 6.8)", () => {
         weather: { ...byId("negative-control-staggered").weather, altimeterHpa: 996 },
       });
       expect(leads(state)).not.toContain(firstLead);
+      expect(airbornePairs(1150, { fieldElevationFt: 680, weather: state.weather })).toBe(0);
     });
 
     it("keeps the pair when the leader is 300 ft above the field", () => {
@@ -434,12 +497,23 @@ describe("negative-control corpus (Section 6.8)", () => {
         weather: { ...byId("negative-control-staggered").weather, altimeterHpa: 996 },
       });
       expect(leads(state)).toContain(firstLead);
+      expect(airbornePairs(1450, { fieldElevationFt: 680, weather: state.weather })).toBe(1);
+      // The same two aircraft nine and ten miles out, 300 and 600 ft above the
+      // field, are far under any approach to it: another field's traffic, as
+      // Kennedy's arrivals were on LaGuardia's picture on 2026-12-28. Raise
+      // the second to 1,250 ft, above the floor at ten miles, and it is this
+      // field's again, so the pair is kept.
+      expect(airbornePairs(1450, { fieldElevationFt: 680, weather: state.weather }, 9)).toBe(0);
+      expect(airbornePairs(1450, { fieldElevationFt: 680, weather: state.weather }, 9, 950)).toBe(1);
     });
 
     it("keeps the pair when the altimeter setting or the elevation is unknown", () => {
       // Without both, height above the field is not knowable to better than a
       // few hundred feet, and a spurious alert is the safer error.
       expect(leads(withLeaderAt(680, { fieldElevationFt: 680 }))).toContain(firstLead);
+      expect(airbornePairs(680, { fieldElevationFt: 680 })).toBe(1);
+      expect(airbornePairs(1450, { fieldElevationFt: 680 }, 9)).toBe(1);
+      expect(airbornePairs(680, { weather: { ...byId("negative-control-staggered").weather, altimeterHpa: 1013 } })).toBe(1);
       expect(
         leads(
           withLeaderAt(680, {
@@ -3866,6 +3940,9 @@ describe("live heading resolution prefers the true track and fabricates nothing"
     const res = await classify({ track: 180, dst: undefined });
     expect(res.contacts).toBe(1);
     expect(res.flights).toHaveLength(0);
+    // Declined as a flight and still heard: the screen reads this list to
+    // tell an aircraft that left a runway from one that went silent on it.
+    expect(res.heard).toHaveLength(1);
     // A distance of exactly zero is a real reading, an aircraft over the field,
     // and the guard must not sweep it up the way `||` would have.
     const overhead = await classify({ track: 180, dst: 0 });
@@ -4255,6 +4332,22 @@ describe("live airport switching", () => {
     expect(state.liveUpdatedAt).toBeDefined();
     expect(before - (state.liveUpdatedAt as number)).toBeGreaterThanOrEqual(119_000);
     expect(state.liveStale).toBe(true);
+    // That age is what decides whether the screens draw the picture as old.
+    // With nothing drawn there is nothing to misread, whatever the age.
+    expect(pictureAge(state, before).old).toBe(false);
+    const one = [{ id: "a" }] as never;
+    const at = (ageS: number | undefined, more: object = {}) =>
+      pictureAge({ flights: one, surface: [], liveUpdatedAt: ageS === undefined ? undefined : 1_000_000 - ageS * 1000, liveStale: false, liveError: undefined, ...more }, 1_000_000);
+    expect(at(20).old).toBe(false);
+    expect(at(45).old).toBe(false);
+    expect(at(46)).toEqual({ ageS: 46, old: true, words: "This picture is 46 s old. Aircraft are drawn where they were then." });
+    expect(at(160, { liveError: "HTTP 429" }).words).toBe("This picture is 2 min 40 s old: the last request for a new one failed. Aircraft are drawn where they were then.");
+    // One failed poll is not an old picture while the age says otherwise.
+    expect(at(20, { liveError: "HTTP 429" }).old).toBe(false);
+    // The proxy's own marker is, at any age; and where no age can be read, a failure is.
+    expect(at(5, { liveStale: true }).old).toBe(true);
+    expect(at(undefined).old).toBe(false);
+    expect(at(undefined, { liveError: "Failed to fetch" })).toMatchObject({ ageS: undefined, old: true });
   });
 
   it("marks which airport the weather was observed for, and carries it across a switch", () => {
@@ -5401,6 +5494,13 @@ describe("the scenario corpus is well formed", () => {
     const widthNm = (e - w) * 60 * Math.cos((40.6398 * Math.PI) / 180);
     expect(heightNm).toBeCloseTo(320, 0);
     expect(widthNm).toBeCloseTo(heightNm, 0);
+    // The same scope writes its range numbers along the bearing farthest
+    // from every runway axis: south at a field whose runways all lie east
+    // to west, east where there is nothing to avoid, and never within 40
+    // degrees of a runway laid out like Kennedy's two pairs.
+    expect(ringLabelBearingDeg([90, 90, 95, 275])).toBe(180);
+    expect(ringLabelBearingDeg([])).toBe(90);
+    expect(ringLabelBearingDeg([44, 134])).toBe(90);
     for (const file of ["RadarMap.tsx", "RunwayGatePanel.tsx"]) {
       const source = readFileSync(`${__dirname}/../components/${file}`, "utf8");
       expect(source).toContain("conditionObserved === false");
@@ -5417,15 +5517,20 @@ describe("the scenario corpus is well formed", () => {
     for (const scenario of SCENARIOS) {
       for (const alert of runAllRules(scenario.build())) {
         if (alert.category !== "proximity-conflict") continue;
-        if (!alert.reason.includes("= warning")) continue;
+        if (!alert.reason.includes("is a warning")) continue;
         reasons.push(alert.reason);
       }
     }
     // Known-positive: no proximity alerts means nothing was compared.
     expect(reasons.length).toBeGreaterThan(0);
     for (const reason of reasons) {
-      expect(reason).toContain("Below 2 NM / 1000 ft = warning");
-      expect(reason).not.toContain("Below 5 NM");
+      expect(reason).toContain("Inside 2 NM and 1000 ft is a warning");
+      expect(reason).not.toContain("Inside 5 NM");
+      // The critical tier's three figures, and that two of them are about a
+      // projection: the wording once gave 0.5 NM as a present distance, and
+      // the Kennedy pairs were called critical at 1.6 NM.
+      expect(reason).toContain("under 200 ft apart now");
+      expect(reason).toContain("projection of both tracks passing within 0.5 NM inside 45 s");
     }
   });
 
@@ -5703,6 +5808,14 @@ describe("the Kennedy event of 20 April 2026, from its archived positions", () =
     const held = await poll(AT.t3244, before);
     expect(ids(held)).toEqual(["a08714", "c00b8a"]);
     expect(held.find((f) => f.id === "a08714")?.type).toBe("arrival");
+    // A departure keeps the runway it left from through its turn. JetBlue 723
+    // off 31L on the same afternoon: 18:27:45 climbing straight out, and
+    // eighteen seconds later 38 degrees into a left turn.
+    const out = await poll([record("ace063", "JBU723", 40.642868, -73.804688, 575, 152.7, 299.4)]);
+    expect(out.map((f) => [f.type, f.assignedRunway])).toEqual([["departure", "31L"]]);
+    const turning = record("ace063", "JBU723", 40.645783, -73.821945, 1225, 166.1, 263.4);
+    expect((await poll([turning]))[0]?.assignedRunway).toBeUndefined();
+    expect((await poll([turning], out))[0]?.assignedRunway).toBe("31L");
   });
 
   it("does not hold a contact that has landed, climbed out, turned away or is far from the field", async () => {
@@ -5732,6 +5845,134 @@ describe("the Kennedy event of 20 April 2026, from its archived positions", () =
     const pair = runAllRules(state).filter((x) => x.category === "proximity-conflict");
     expect(pair.map((x) => x.severity)).toEqual(["warning"]);
     expect(pair[0].title).toContain("converging");
+    // The tower screen's reading of the same picture. Both aircraft are about
+    // six miles out: inside the twelve where a warning is put into words, and
+    // it would not be were the limit five. One aircraft inside keeps the words.
+    expect(whollyBeyondNm(state.flights, pair[0].flightIds, 12)).toBe(false);
+    expect(whollyBeyondNm(state.flights, pair[0].flightIds, 5)).toBe(true);
+    expect(whollyBeyondNm(state.flights, [...pair[0].flightIds, "not-in-the-picture"], 5)).toBe(false);
+    expect(whollyBeyondNm(state.flights, [], 5)).toBe(false);
+    // One lane for each of Kennedy's four runways, and both arrivals named on
+    // the lane of the runway each was given or among those still coming to it.
+    const lanes = runwayProfiles(state);
+    expect(lanes.map((l) => l.id).sort()).toEqual(["04L/22R", "04R/22L", "13L/31R", "13R/31L"]);
+    const named = (id: string) => lanes.filter((l) => [...l.marks, ...l.inbound].some((m) => m.id === id)).map((l) => l.id);
+    expect(named("a08714")).toEqual(["13R/31L"]);
+    expect(named("c00b8a")).toEqual(["13L/31R"]);
+    // Whether a runway is taking traffic, which decides if a crosswind on it
+    // is put into words. An arrival on it or coming to it says so at once.
+    const lane = (id: string) => lanes.find((l) => l.id === id) as (typeof lanes)[number];
+    expect(takingTraffic(lane("13R/31L"), new Map(), 0)).toBe(true);
+    expect(takingTraffic(lane("04L/22R"), new Map(), 0)).toBe(false);
+    // On the ground it takes more than being drawn there. A taxiing aircraft
+    // crossing is on the pavement a few seconds; one landing on the other
+    // runway passes through the crossing fast, once.
+    const on = (speedKts: number) => ({ id: "04L/22R", inbound: [], marks: [{ ...lane("13R/31L").marks[0], id: "x", onGround: true, speedKts }] });
+    const memory: OnSince = new Map();
+    expect(takingTraffic(on(12), memory, 100)).toBe(false);
+    expect(takingTraffic(on(12), memory, 115)).toBe(false);
+    expect(takingTraffic(on(0), memory, 130)).toBe(true); // thirty seconds on it: lined up
+    expect(takingTraffic(on(96), new Map(), 100)).toBe(true); // fast along it: a take-off or landing roll
+    // Gone and back is a new visit, and a replay moved backwards starts again.
+    takingTraffic({ id: "04L/22R", inbound: [], marks: [] }, memory, 135);
+    expect(takingTraffic(on(12), memory, 200)).toBe(false);
+    expect(takingTraffic(on(12), memory, 50)).toBe(false);
+    // A lane's seconds are counted down by the picture's age and nothing on
+    // it is moved: the same sum read later.
+    const base = lane("13R/31L");
+    const timed = {
+      ...base,
+      marks: [{ ...base.marks[0], id: "x", seconds: 22 }, { ...base.marks[0], id: "y", seconds: undefined }],
+      gaps: [{ aId: "x", bId: "y", fromNm: 0, toNm: 0.5, feet: 3030, closingKts: 35, seconds: 52 }],
+      crossings: [{ alongNm: 1, otherId: "04L/22R", traffic: [{ id: "z", callsign: "Z", feet: 900, seconds: 8 }] }],
+    };
+    const later = agedBy(timed, 12);
+    expect(later.marks.map((m) => m.seconds)).toEqual([10, undefined]);
+    expect(later.marks[0].alongNm).toBe(timed.marks[0].alongNm);
+    expect(later.gaps[0]).toMatchObject({ feet: 3030, seconds: 40 });
+    // Past its time a figure is dropped, not held at zero; at its time it is zero.
+    expect(later.crossings[0].traffic[0].seconds).toBeUndefined();
+    // And it is marked, so that "no seconds" is not read as "never had any":
+    // the lane writes such a crossing aircraft with no figure, and draws no
+    // forty-second tick for the arrival behind one.
+    expect(later.crossings[0].traffic[0].past).toBe(true);
+    expect(later.marks.map((m) => m.past)).toEqual([undefined, undefined]);
+    expect(agedBy(timed, 23).marks.map((m) => [m.seconds, m.past])).toEqual([[undefined, true], [undefined, undefined]]);
+    expect(agedBy(timed, 8).crossings[0].traffic[0].past).toBeUndefined();
+    expect(agedBy(timed, 8).crossings[0].traffic[0].seconds).toBe(0);
+    expect(agedBy(timed, 0)).toBe(timed);
+    // An aircraft crossing a runway is on its pavement and is not rolling
+    // along it: no speed along it, no time to anywhere on it, and not what
+    // "taking traffic" means however fast it goes.
+    const contact = (direction: 0 | 1) => ({ id: "s1", callsign: "TAXI1", runwayId: "04L/22R", alongNm: 0.05, speedKts: 144, direction, altitudeFt: undefined });
+    const named04L = (direction: 0 | 1) =>
+      runwayProfiles({ ...state, surface: [contact(direction)] }).flatMap((l) => l.crossings.flatMap((c) => c.traffic.filter((t) => t.id === "s1").map(() => l.id)));
+    expect(named04L(1).length).toBeGreaterThan(0);
+    expect(named04L(0)).toEqual([]);
+    const crosser = runwayProfiles({ ...state, surface: [contact(0)] }).find((l) => l.id === "04L/22R")?.marks.find((m) => m.id === "s1");
+    expect(crosser?.across).toBe(true);
+    expect(crosser?.alongOther).toBeUndefined();
+    // Rolling along another runway through the intersection: across this one, and named for the runway it is on.
+    const passing = runwayProfiles({ ...state, surface: [contact(0), { ...contact(1), runwayId: "13R/31L" }] }).find((l) => l.id === "04L/22R")?.marks.find((m) => m.id === "s1");
+    expect([passing?.across, passing?.alongOther]).toEqual([true, "13R/31L"]);
+    // Low and close on no lane: named, unless a lane shows it or it is far, high or on the ground.
+    const near = (over: object) => lowOffLane({ ...state, live: false, fieldElevationFt: 0, flights: [{ ...state.flights[0], id: "n1", callsign: "NEAR1", positionNm: { x: 1, y: 1 }, altitudeFt: 600, ...over }] }, new Set<string>());
+    expect(near({}).map((f) => [f.callsign, f.heightFt])).toEqual([["NEAR1", 600]]);
+    expect([near({ positionNm: { x: 4, y: 0 } }), near({ altitudeFt: 1600 }), near({ altitudeFt: 40 })]).toEqual([[], [], []]);
+    expect(lowOffLane({ ...state, live: false, fieldElevationFt: 0, flights: [{ ...state.flights[0], id: "n1", positionNm: { x: 1, y: 1 }, altitudeFt: 600 }] }, new Set(["n1"]))).toEqual([]);
+    const stopped = { ...lane("13R/31L").marks[0], id: "a", alongNm: 0.2, heightFt: 0, onGround: true, speedKts: 0, direction: 1 as const };
+    const through = { ...stopped, id: "b", alongNm: 0.5, speedKts: 144, direction: -1 as const };
+    expect(surfaceGaps([stopped, through], 2)[0].closingKts).toBe(144);
+    expect(surfaceGaps([stopped, { ...through, across: true as const }], 2)[0].closingKts).toBeUndefined();
+    // Stopped across it for longer than a crossing takes is still not lined
+    // up; with no heading reported, across is not claimed.
+    // Sighted every twenty seconds, so the forty on the pavement are unbroken;
+    // the same sightings of one pointed along the runway do count.
+    const sightings = (mark: typeof stopped) => {
+      const memory: OnSince = new Map();
+      return [100, 120, 140].map((at) => takingTraffic({ id: "04L/22R", inbound: [], marks: [mark] }, memory, at));
+    };
+    expect(sightings({ ...stopped, across: true as const })).toEqual([false, false, false]);
+    expect(sightings(stopped)).toEqual([false, false, true]);
+    // In the air over the runway and flying across it is traffic for the
+    // runway that crosses here, not for this one.
+    const over = { ...stopped, onGround: false, heightFt: 120, speedKts: 130 };
+    expect(takingTraffic({ id: "04L/22R", inbound: [], marks: [over] }, new Map(), 0)).toBe(true);
+    expect(takingTraffic({ id: "04L/22R", inbound: [], marks: [{ ...over, across: true as const }] }, new Map(), 0)).toBe(false);
+    const unknown = runwayProfiles({ ...state, surface: [{ ...contact(0), speedKts: 0, noHeading: true as const }] }).find((l) => l.id === "04L/22R")?.marks.find((m) => m.id === "s1");
+    expect(unknown?.wayUnknown).toBe(true);
+    expect(unknown?.across).toBeUndefined();
+    // Its way not known: no closing rate from it, and a crossing runway's
+    // lane gives its distance and no time, where one pointed along gets both.
+    expect(surfaceGaps([stopped, { ...through, wayUnknown: true as const }], 2)[0].closingKts).toBeUndefined();
+    // Nor from the other aircraft alone, when the one of unknown way is moving:
+    // a roll toward an aircraft taxiing at 20 kt with no heading is not "closing 144".
+    expect(surfaceGaps([{ ...stopped, speedKts: 20, wayUnknown: true as const }, through], 2)[0].closingKts).toBeUndefined();
+    // Nor when it is pointed across the runway and moving: how much of its 20 kt is along is not known.
+    expect(surfaceGaps([{ ...stopped, speedKts: 20, across: true as const }, through], 2)[0].closingKts).toBeUndefined();
+    expect(surfaceGaps([{ ...stopped, speedKts: 4, wayUnknown: true as const }, through], 2)[0].closingKts).toBeUndefined();
+    // Standing still, its heading does not enter the sum.
+    expect(surfaceGaps([{ ...stopped, wayUnknown: true as const }, through], 2)[0].closingKts).toBe(144);
+    const from04L = (c: object) => runwayProfiles({ ...state, surface: [c as never] }).flatMap((l) => l.crossings.flatMap((x) => x.traffic.filter((t) => t.id === "s1")));
+    expect(from04L(contact(1)).some((t) => t.seconds !== undefined)).toBe(true);
+    expect(from04L({ ...contact(0), noHeading: true })).not.toEqual([]);
+    expect(from04L({ ...contact(0), noHeading: true }).every((t) => t.seconds === undefined)).toBe(true);
+    // At speed it is rolling once it has been on this runway at two
+    // sightings; one pointed along it is rolling at the first.
+    const fast = (mark: Parameters<typeof takingTraffic>[0]["marks"][number]) => {
+      const memory: OnSince = new Map();
+      return [100, 105].map((at) => takingTraffic({ id: "04L/22R", inbound: [], marks: [mark] }, memory, at));
+    };
+    expect(fast({ ...through, wayUnknown: true as const })).toEqual([false, true]);
+    expect(fast(through)).toEqual([true, true]);
+    const crossed: OnSince = new Map();
+    takingTraffic({ id: "04L/22R", inbound: [], marks: [{ ...through, across: true as const }] }, crossed, 100);
+    expect(takingTraffic({ id: "04L/22R", inbound: [], marks: [{ ...through, across: true as const }] }, crossed, 105)).toBe(false);
+    // So does a replay moved forwards: on the pavement at 50 and again at 300,
+    // with nothing looked at between, is not four minutes lined up.
+    expect(takingTraffic(on(0), memory, 300)).toBe(false);
+    expect(takingTraffic(on(0), memory, 320)).toBe(false);
+    expect(takingTraffic(on(0), memory, 335)).toBe(true);
   });
 });
 
@@ -5884,6 +6125,20 @@ describe("a runway occupied ahead of a takeoff roll at LaGuardia, from archived 
     expect(occupied(republic, { ...united, seen_pos: 11 })).toEqual([]);
     // Republic's record at 04:35:20 carried no track, so its direction along the runway is unknown.
     expect(occupied({ ...republic, track: undefined }, united)).toEqual([]);
+    // And the contact says so, where one with a track does not: the lanes
+    // read this to draw it with no direction.
+    expect(surfaceContactsOf({ ...united, track: undefined }, AIRPORTS.KLGA).map((c) => [c.direction, c.noHeading])).toEqual([[0, true]]);
+    expect(surfaceContactsOf(united, AIRPORTS.KLGA).map((c) => [c.direction, c.noHeading])).toEqual([[1, undefined]]);
+    // Pointing across by a true heading is across. By a magnetic one alone it
+    // is across when far off both ends, as 40 is from 13/31, and not known
+    // when within what variation could explain: 95 is 27 degrees off 122, and
+    // 13 of those may be New York's variation.
+    expect(surfaceContactsOf({ ...united, track: undefined, true_heading: 40 }, AIRPORTS.KLGA).map((c) => [c.direction, c.noHeading])).toEqual([[0, undefined]]);
+    expect(surfaceContactsOf({ ...united, track: undefined, mag_heading: 40 }, AIRPORTS.KLGA).map((c) => [c.direction, c.noHeading])).toEqual([[0, undefined]]);
+    expect(surfaceContactsOf({ ...united, track: undefined, mag_heading: 95 }, AIRPORTS.KLGA).map((c) => [c.direction, c.noHeading])).toEqual([[0, true]]);
+    expect(surfaceContactsOf({ ...united, track: undefined, true_heading: 95 }, AIRPORTS.KLGA).map((c) => [c.direction, c.noHeading])).toEqual([[0, undefined]]);
+    // A heading stands in for a track on the ground, so a record with one is not unknown.
+    expect(surfaceContactsOf({ ...united, track: undefined, true_heading: 129 }, AIRPORTS.KLGA).map((c) => [c.direction, c.noHeading])).toEqual([[1, undefined]]);
     // A live record on the ground usually carries a true heading and no track.
     expect(
       occupied({ ...republic, track: undefined, true_heading: 121.8 }, united),

@@ -12,7 +12,7 @@ const MODE: Record<Props["mode"], { tag: string; text: string }> = {
   },
   recorded: {
     tag: "Recorded ADS-B",
-    text: "Archived public broadcast data from a past event, incomplete.",
+    text: "Archived public broadcast data from a past date, incomplete.",
   },
   live: {
     tag: "Live ADS-B",
@@ -37,7 +37,7 @@ export function GuideStrip({ mode }: Props) {
         </span>
       </p>
       <p className="m-0 text-[var(--color-text-dim)]">
-        <span className="mr-1.5 border border-[var(--color-warning)] px-1.5 py-px font-mono text-[11px] text-[var(--color-warning)]">
+        <span className="mr-1.5 border border-[var(--color-text)] px-1.5 py-px font-mono text-[11px] text-[var(--color-text)]">
           {m.tag}
         </span>
         {m.text}

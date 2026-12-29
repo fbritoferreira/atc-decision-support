@@ -180,7 +180,7 @@ function SquawkReference() {
 
         {filtered.length === 0 && (
           <div className="py-12 text-center font-mono text-[var(--color-text-dim)]">
-            no codes match — clear filters
+            no codes match; clear the filters
           </div>
         )}
 
@@ -231,7 +231,7 @@ function SquawkReference() {
 
         <footer className="py-6 text-center font-mono text-[10px] text-[var(--color-text-dim)]">
           Reference compiled from FAA JO 7110.66E and ICAO Doc 4444.
-          Display-only — verify against current authoritative source before
+          Display only: verify against current authoritative source before
           operational use.
         </footer>
       </main>

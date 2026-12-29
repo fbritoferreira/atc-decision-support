@@ -15,6 +15,8 @@ import type { Alert, AlertSeverity, TrackedAlert } from "#/sim/types";
 type Props = {
   alerts: Alert[];
   onHover: (flightIds: string[]) => void;
+  /** The sentence under a proximity card saying what its projection rests on; see projectionBasis. */
+  basisOf?: (a: Alert) => string | undefined;
   /**
    * Live mode only: the full tracked set. Alerts absent from detector output
    * but inside their grace period render dimmed as CLEARING instead of
@@ -79,8 +81,11 @@ function AlertCard({
   clearing = false,
   returned = false,
   onAcknowledge,
+  basis,
 }: {
   a: Alert;
+  /** What a proximity call's projection rests on, when the screen was given the traffic to work it out. */
+  basis?: string;
   onHover: Props["onHover"];
   clearing?: boolean;
   /** Came back at a higher level after being acknowledged. */
@@ -137,6 +142,10 @@ function AlertCard({
         <div className="font-mono text-[13px] text-[var(--color-text-dim)] tabular-nums mb-2">
           {a.detail}
         </div>
+        {/* What the call rests on, beside the call: where straight lines put
+            the two and when, and any turn measured. The tower screen prints
+            the same sentence under its lanes. */}
+        {basis && <div className="mb-2 text-[13px] leading-snug text-[var(--color-text)]">{basis}</div>}
         <div className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-[13px] leading-snug">
           <span className="font-mono text-xs text-[var(--color-text-dim)] pt-0.5">
             Why
@@ -188,7 +197,7 @@ const savedAcks = (key: string): Acknowledgements => {
   }
 };
 
-export function AlertsSidebar({ alerts, onHover, tracked, empty, nowS = Date.now() / 1000, storageKey }: Props) {
+export function AlertsSidebar({ alerts, onHover, tracked, empty, nowS = Date.now() / 1000, storageKey, basisOf }: Props) {
   // Alerts inside their grace period: detectors have stopped emitting them,
   // but they are not yet gone. Shown dimmed so a resolving condition fades
   // instead of blinking out.
@@ -261,6 +270,7 @@ export function AlertsSidebar({ alerts, onHover, tracked, empty, nowS = Date.now
       a={a}
       onHover={onHover}
       returned={ackStatus(a, acks, nowS) === "returned"}
+      basis={basisOf?.(a)}
       onAcknowledge={canAcknowledge(a) ? () => setAcks((prev) => acknowledge(prev, a, nowS)) : undefined}
     />
   );
@@ -308,11 +318,14 @@ export function AlertsSidebar({ alerts, onHover, tracked, empty, nowS = Date.now
       <div className="flex-1 overflow-y-auto">
         {alerts.length === 0 && clearing.length === 0 && (
           <div className="p-6 text-center">
+            {/* It read "SECTOR NOMINAL. All monitored separations inside
+                limits": a finding about the traffic. No rule firing is a
+                fact about the rules, on whatever traffic the picture holds. */}
             <div className="font-mono text-sm text-[var(--color-phosphor)] mb-2">
-              SECTOR NOMINAL
+              No alerts
             </div>
             <div className="text-[13px] text-[var(--color-text-dim)]">
-              No alerts. All monitored separations inside limits.
+              No rule is raised on the traffic in this picture.
             </div>
             {empty}
           </div>
