@@ -527,7 +527,6 @@ const buildLAX1991 = (): SimState => {
         positionNm: { x: 3, y: -0.3 },
         assignedRunway: "24L",
         etaMin: 1.3,
-        fuelMin: 40,
         squawk: "2401",
       }),
       baseFlight("skw-5569", "SKW5569", {
@@ -598,7 +597,6 @@ const buildDCA2025 = (): SimState => {
         positionNm: { x: 0.3, y: 1.8 },
         assignedRunway: "15/33",
         etaMin: 0.8,
-        fuelMin: 35,
         squawk: "2152",
       }),
       baseFlight("pat-25", "PAT25", {
@@ -1633,7 +1631,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "Controller cleared SkyWest 5569 to position-and-hold on 24L, then cleared USAir 1493 to land on the same runway. The Metroliner was not visible to either pilots or tower in twilight.",
       aiWouldFlag:
-        "RUNWAY CONFLICT at warning, not critical: an arrival on final and a departure holding in position on the same runway. The fuel warning on USA1493 shown with it is unrelated to the accident.",
+        "RUNWAY CONFLICT at warning, not critical: an arrival on final and a departure holding in position on the same runway.",
     },
   },
   {
@@ -1664,7 +1662,7 @@ export const SCENARIOS: Scenario[] = [
         "67 fatalities. The NTSB final report, AIR-26/02, dated 27 January 2026, gives the probable cause as the FAA's placement of a helicopter route close to an approach path, its failure to review that route and its data, and the helicopter crew's ineffective visual separation. The 15,214 close-proximity events "
         + "between helicopters and commercial traffic, October 2021 to December 2024, under 1 NM laterally and 400 ft vertically, are from the urgent recommendation report of 11 March 2025, not the final report.",
       aiWouldFlag:
-        "PROXIMITY CONFLICT at warning, not critical: CRJ-700 on 1 NM final at ~350 ft, H-60 crossing the approach corridor at ~200 ft. As encoded the pair converges and overlaps in altitude, and its closest approach is 0.506 NM against the 0.500 NM the critical tier requires. The fuel warning on JIA5342 shown with it is unrelated to the accident.",
+        "PROXIMITY CONFLICT at warning, not critical: CRJ-700 on 1 NM final at ~350 ft, H-60 crossing the approach corridor at ~200 ft. As encoded the pair converges and overlaps in altitude, and its closest approach is 0.506 NM against the 0.500 NM the critical tier requires.",
     },
   },
   {
