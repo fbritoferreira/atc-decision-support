@@ -1028,7 +1028,9 @@ describe("suppression (Appendix A.4 item 3)", () => {
     }
     // 51 until 2026-12-22, when the Avianca scenario lost three invented
     // aircraft and their three fuel alerts. The papers as submitted say 51.
-    expect(alerts).toBe(48);
+    // 48 until 2026-12-29, when the Los Angeles 1991 and Potomac scenarios
+    // lost a fuel figure neither accident report gives.
+    expect(alerts).toBe(46);
     expect(subsumed).toBe(1);
   });
 
@@ -1278,10 +1280,11 @@ describe("which tiers the corpus reaches, pinned as a set", () => {
   // difference. Tenerife's weather-shift alert is the fog the crews could not
   // see through and Avianca's fuel alerts are the accident itself, so those are
   // related to the event without being the detection of it. The two fuel-hold
-  // warnings at LAX and the Potomac are neither: both scenarios place an
+  // warnings at LAX and the Potomac were neither: both scenarios placed an
   // arrival on short final holding less than the reserve 14 CFR 91.167
-  // requires, which is doctrinally correct and has nothing to do with either
-  // collision.
+  // requires, which was doctrinally correct and had nothing to do with either
+  // collision. The fuel figures had no source and were removed on 2026-12-29,
+  // so the third class is empty and stays in the table to catch a new one.
   //
   // The union is asserted against what the detectors actually raise, so a new
   // alert appearing in any reconstruction fails here rather than quietly
@@ -1461,7 +1464,7 @@ describe("which tiers the corpus reaches, pinned as a set", () => {
     "incident-lax-1991": {
       detects: "runway-conflict",
       related: [],
-      unrelated: ["fuel-hold"],
+      unrelated: [],
     },
     "incident-linate-2001": {
       detects: "runway-conflict",
@@ -1471,7 +1474,7 @@ describe("which tiers the corpus reaches, pinned as a set", () => {
     "incident-dca-2025": {
       detects: "proximity-conflict",
       related: [],
-      unrelated: ["fuel-hold"],
+      unrelated: [],
     },
     "incident-lga-2025": {
       detects: "runway-conflict",
@@ -1522,10 +1525,12 @@ describe("which tiers the corpus reaches, pinned as a set", () => {
       unrelatedTotal += entry.unrelated.length;
     }
     // Controls, so a map that stopped describing anything cannot pass. Eight of
-    // the nine detect their accident; the ninth is the blind spot. Two carry an
-    // alert unrelated to the event, and both papers say which two.
+    // the nine detect their accident; the ninth is the blind spot. Two carried
+    // an alert unrelated to the event until 2026-12-29: a fuel warning at Los
+    // Angeles 1991 and at the Potomac, each from a fuel figure written into
+    // the script that neither accident report gives. None does now.
     expect(withDetection).toBe(8);
-    expect(unrelatedTotal).toBe(2);
+    expect(unrelatedTotal).toBe(0);
   });
 
   const INCIDENT_TOP_SEVERITY: Record<string, string> = {

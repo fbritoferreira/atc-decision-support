@@ -145,8 +145,9 @@ type Acknowledged = { severity: AlertSeverity; forecast: boolean; atS: number };
  * (Ruskin, Rice and Ruskin, 2022). Five minutes is a parameter, chosen by
  * counting on the replays what each candidate costs, with every alert
  * acknowledged the first moment it can be and again each time it comes back:
- * 175 more returns at 60 seconds, 79 at 120 and 18 at 300, against 84
- * acknowledgements. scripts/ack-return.mjs prints the three counts.
+ * 173 more returns at 60 seconds, 78 at 120 and 18 at 300, against 74
+ * acknowledgements, as measured on 2026-12-29. scripts/ack-return.mjs prints
+ * the three counts.
  */
 export const ACK_RETURN_AFTER_S = 300;
 
