@@ -75,7 +75,7 @@ export const SQUAWK_CODES: SquawkEntry[] = [
   },
   {
     code: "1201",
-    label: "VFR — Near LA Class B",
+    label: "VFR, near LA Class B",
     description:
       "Reserved for VFR aircraft operating in proximity to Los Angeles Class B airspace.",
     category: "vfr",
@@ -83,7 +83,7 @@ export const SQUAWK_CODES: SquawkEntry[] = [
   },
   {
     code: "1202",
-    label: "Glider — No ATC contact",
+    label: "Glider, no ATC contact",
     description: "Glider operations not in contact with ATC (USA).",
     category: "vfr",
     region: "USA",
@@ -158,7 +158,7 @@ export const SQUAWK_CODES: SquawkEntry[] = [
   },
   {
     code: "2000",
-    label: "IFR — Entering ATC area without code",
+    label: "IFR, entering ATC area without code",
     description:
       "IFR aircraft entering an ATC area from outside, before being assigned a discrete code.",
     category: "ifr",

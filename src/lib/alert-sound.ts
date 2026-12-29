@@ -48,7 +48,8 @@ export const soundFor = (
 ): { urgency: Urgency; family: SoundFamily } | undefined => {
   const sounds = (v: Alert["severity"]) => v === "warning" || v === "critical";
   const risen = alerts
-    .filter((a) => sounds(a.severity) && SEVERITY_LEVEL[a.severity] > SEVERITY_LEVEL[before.get(a.id) ?? "info"])
+    // A forecast is the software's projection and not a thing observed; it is shown and does not sound.
+    .filter((a) => a.lookaheadMin === undefined && sounds(a.severity) && SEVERITY_LEVEL[a.severity] > SEVERITY_LEVEL[before.get(a.id) ?? "info"])
     .sort((a, b) => SEVERITY_LEVEL[b.severity] - SEVERITY_LEVEL[a.severity])[0];
   return risen && { urgency: risen.severity as Urgency, family: SOUND_FAMILY[risen.category] };
 };

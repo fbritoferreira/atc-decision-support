@@ -18,15 +18,14 @@ export function IncidentBanner({ scenario, onDismiss }: Props) {
   const historical = meta.id.startsWith("incident-");
 
   return (
-    <div
-      className="border-b border-[var(--color-warning)] bg-[var(--color-amber)]/8 px-4 py-2"
-      style={{ background: "rgba(251, 191, 36, 0.06)" }}
-    >
+    // No amber: on this screen that colour means a warning is in force, and
+    // this is a description of the scenario.
+    <div className="border-b border-[var(--color-line)] px-4 py-2">
       <div className="flex items-start gap-3">
-        <BookOpen size={16} className="text-[var(--color-warning)] mt-0.5 shrink-0" />
+        <BookOpen size={16} className="text-[var(--color-text)] mt-0.5 shrink-0" />
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-2 mb-1">
-            <span className="font-mono font-bold text-[var(--color-warning)] text-xs">
+            <span className="font-mono font-bold text-[var(--color-text)] text-xs">
               {historical ? "Historical Reconstruction" : "Synthetic Scenario"}
             </span>
             <span className="font-mono text-[12px] text-[var(--color-text-dim)]">
@@ -34,8 +33,8 @@ export function IncidentBanner({ scenario, onDismiss }: Props) {
             </span>
           </div>
           <div className="text-[13px] text-[var(--color-text)] leading-snug mb-1">{info.summary}</div>
-          <div className="text-[13px] text-[var(--color-warning)] leading-snug">
-            <span className="font-mono">Would flag:</span>{" "}
+          <div className="text-[13px] text-[var(--color-text-dim)] leading-snug">
+            <span className="font-mono text-[var(--color-text)]">Would flag:</span>{" "}
             {info.aiWouldFlag}
           </div>
         </div>

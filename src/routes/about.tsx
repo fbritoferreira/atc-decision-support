@@ -1,4 +1,5 @@
 import { AIRPORTS } from "#/sim/airports";
+import { ALL_RECORDINGS, ORDINARY_RECORDINGS, RECORDED_REPLAYS } from "#/sim/recorded-replays";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { seo } from "#/lib/seo";
 
@@ -60,8 +61,7 @@ function About() {
               Scenarios
             </Link>
             <span className="text-[var(--color-text-dim)]">
-              {" "}
-              — twenty-eight deterministic scenarios: nine reconstruct
+              : twenty-eight deterministic scenarios, of which nine reconstruct
               documented incidents (Tenerife 1977 through the 2025 Potomac
               midair, sources cited per scenario), eleven form a negative-control
               corpus that must stay quiet, the rest are synthetic stress cases.
@@ -73,9 +73,32 @@ function About() {
               Live mode
             </Link>
             <span className="text-[var(--color-text-dim)]">
-              {" "}
-              — the same detector population running on live ADS-B and METAR for{" "}
+              : the same detector population running on live ADS-B and METAR for{" "}
               {Object.keys(AIRPORTS).length} airports. No key required.
+            </span>
+          </li>
+          <li>
+            <Link to="/tower/$airport" params={{ airport: "KATL" }} className="text-[var(--color-advisory)] underline">
+              By runway
+            </Link>
+            <span className="text-[var(--color-text-dim)]">
+              : the same live picture drawn one runway to a line, seen from the
+              side, with the distances, heights and seconds written on it. Colour
+              is kept for a warning or a critical, there is no sound, and no line
+              says what to do about anything. Made for a wall screen.
+            </span>
+          </li>
+          <li>
+            <Link to="/replay/$id" params={{ id: "recorded-jfk-2026-04-20" }} search={{ view: "runway" }} className="text-[var(--color-advisory)] underline">
+              Recordings
+            </Link>
+            <span className="text-[var(--color-text-dim)]">
+              : {ALL_RECORDINGS.length} stretches of recorded public ADS-B around
+              Kennedy, LaGuardia, Washington National and Atlanta, replayed
+              through the same code, as a map or by runway. Of them,{" "}
+              {RECORDED_REPLAYS.length} hold an accident or a close call and{" "}
+              {ORDINARY_RECORDINGS.length} were kept because nothing is known to
+              have gone wrong in them, to show what the screen says then.
             </span>
           </li>
           <li>
@@ -83,8 +106,7 @@ function About() {
               Squawks
             </Link>
             <span className="text-[var(--color-text-dim)]">
-              {" "}
-              — transponder code reference.
+              : transponder code reference.
             </span>
           </li>
         </ul>

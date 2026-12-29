@@ -16,6 +16,7 @@ type Action =
       flights: Flight[];
       surface?: SurfaceContact[];
       onFinal?: FinalContact[];
+      heard?: string[];
       clockMin: number;
       ageSeconds: number | undefined;
       stale: boolean;
@@ -123,6 +124,7 @@ export const liveReducer = (state: SimState, action: Action): SimState => {
         flights,
         surface: action.surface ?? [],
         onFinal: action.onFinal ?? [],
+        heard: action.heard,
         clockMin: action.clockMin,
         trails,
         // Dated from when the PROXY fetched the picture, not from when this
@@ -186,6 +188,7 @@ export const useLiveSim = (airport: Airport) => {
           flights: result.flights,
           surface: result.surface,
           onFinal: result.onFinal,
+          heard: result.heard,
           clockMin,
           ageSeconds: result.ageSeconds,
           stale: result.stale,

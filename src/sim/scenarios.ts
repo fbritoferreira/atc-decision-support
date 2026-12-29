@@ -821,7 +821,7 @@ const buildLinate2001 = (): SimState => {
 
 // Comair 5191, Blue Grass Airport (KLEX), 27 August 2006, 06:06 local, dark.
 // Cleared for runway 22 (7,003 ft, lit); began the takeoff roll on runway 26
-// (3,501 ft, unlit). Ran off the end at ~137 kts. 49 of 50 aboard died.
+// (3,501 ft, unlit). Ran off the end at ~137 kt. 49 of 50 aboard died.
 // NTSB AAR-07/05 cited the crew's failure to use available cues to confirm
 // position, with the single controller's non-observation of the roll among
 // the factors. The runway-identity detector exists for this shape: the 39°
@@ -1323,7 +1323,7 @@ const buildNegativeVfrCorridor = (): SimState => {
   };
 };
 
-// Sustained crosswind component of ~22 kts against the 25 kt limit: inside
+// Sustained crosswind component of ~22 kt against the 25 kt limit: inside
 // margins, and exactly the condition a threshold tuned by round number rather
 // than by doctrine would false-alarm on. Expected output: silence.
 const buildNegativeCrosswindOps = (): SimState => {
@@ -1603,7 +1603,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "Two Boeing 747s collided on runway 30 in heavy fog. The deadliest accident in aviation history.",
       aiWouldFlag:
-        "RUNWAY CONFLICT — two aircraft assigned the same runway, one queued for departure while the other was still on the active runway. Visibility 0.3 NM forces dependence on positive separation.",
+        "RUNWAY CONFLICT: two aircraft assigned the same runway, one queued for departure while the other was still on the active runway. Visibility 0.3 NM forces dependence on positive separation.",
     },
   },
   {
@@ -1618,7 +1618,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "Avianca 052 entered holding patterns three times due to weather and traffic. Ran out of fuel on approach to JFK.",
       aiWouldFlag:
-        "FUEL HOLD at critical — AVA052's fuel remaining is below the FAR 91.167 reserve for its ETA. The alert carries the suggestion to prioritise it for a direct approach. Given the fuel the report implies, counted back from the first flameout at 21:32:39, the rule is a warning from 20:44:43, when the third hold was extended to 21:05, and critical from 20:47:00, when the aircraft left the hold on the path it then flew: 36 minutes before the missed approach. No surveillance feed carries fuel on board, so this is the rule's answer once it is given that number, and no display can be given it today.",
+        "FUEL HOLD at critical: AVA052's fuel remaining is below the FAR 91.167 reserve for its ETA. The alert carries the suggestion to prioritise it for a direct approach. Given the fuel the report implies, counted back from the first flameout at 21:32:39, the rule is a warning from 20:44:43, when the third hold was extended to 21:05, and critical from 20:47:00, when the aircraft left the hold on the path it then flew: 36 minutes before the missed approach. No surveillance feed carries fuel on board, so this is the rule's answer once it is given that number, and no display can be given it today.",
     },
   },
   {
@@ -1633,7 +1633,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "Controller cleared SkyWest 5569 to position-and-hold on 24L, then cleared USAir 1493 to land on the same runway. The Metroliner was not visible to either pilots or tower in twilight.",
       aiWouldFlag:
-        "RUNWAY CONFLICT at warning, not critical — an arrival on final and a departure holding in position on the same runway. The fuel warning on USA1493 shown with it is unrelated to the accident.",
+        "RUNWAY CONFLICT at warning, not critical: an arrival on final and a departure holding in position on the same runway. The fuel warning on USA1493 shown with it is unrelated to the accident.",
     },
   },
   {
@@ -1648,7 +1648,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "A business jet became disoriented in fog and crossed runway 36R while SAS 686 was rolling for takeoff. 118 fatalities.",
       aiWouldFlag:
-        "RUNWAY CONFLICT at critical — two aircraft on the active runway with a takeoff in progress, visibility 0.15 NM. Run from the minutes before, the alert first appears 22 s before the collision, when the Cessna reaches the runway.",
+        "RUNWAY CONFLICT at critical: two aircraft on the active runway with a takeoff in progress, visibility 0.15 NM. Run from the minutes before, the alert first appears 22 s before the collision, when the Cessna reaches the runway.",
     },
   },
   {
@@ -1664,7 +1664,7 @@ export const SCENARIOS: Scenario[] = [
         "67 fatalities. The NTSB final report, AIR-26/02, dated 27 January 2026, gives the probable cause as the FAA's placement of a helicopter route close to an approach path, its failure to review that route and its data, and the helicopter crew's ineffective visual separation. The 15,214 close-proximity events "
         + "between helicopters and commercial traffic, October 2021 to December 2024, under 1 NM laterally and 400 ft vertically, are from the urgent recommendation report of 11 March 2025, not the final report.",
       aiWouldFlag:
-        "PROXIMITY CONFLICT at warning, not critical — CRJ-700 on 1 NM final at ~350 ft, H-60 crossing the approach corridor at ~200 ft. As encoded the pair converges and overlaps in altitude, and its closest approach is 0.506 NM against the 0.500 NM the critical tier requires. The fuel warning on JIA5342 shown with it is unrelated to the accident.",
+        "PROXIMITY CONFLICT at warning, not critical: CRJ-700 on 1 NM final at ~350 ft, H-60 crossing the approach corridor at ~200 ft. As encoded the pair converges and overlaps in altitude, and its closest approach is 0.506 NM against the 0.500 NM the critical tier requires. The fuel warning on JIA5342 shown with it is unrelated to the accident.",
     },
   },
   {
@@ -1679,7 +1679,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "No fatalities, 6 May 2025. United had missed its assigned exit and was re-routed while still on the active runway when the tower cleared the Republic flight to depart it. Tower audio records the controller saying they had thought United was clear. Both the FAA and the NTSB opened investigations; no probable cause has been published, so none is stated here.",
       aiWouldFlag:
-        "RUNWAY CONFLICT at critical — more than one aircraft on the same runway with takeoff intent. Replayed from the archived broadcasts of the real event, the live pipeline raised a critical for five seconds from 04:35:32 UTC, with RPA4736 at 99 kt.",
+        "RUNWAY CONFLICT at critical: more than one aircraft on the same runway with takeoff intent. Replayed from the archived broadcasts of the real event, the pipeline raised a critical from 04:35:27 to 04:35:36 UTC, first with RPA4736 at 49 kt and UAL2657 2,440 ft ahead. That is ten seconds after the first archived position of the roll.",
     },
   },
   {
@@ -1701,7 +1701,7 @@ export const SCENARIOS: Scenario[] = [
     id: "incident-comair5191-2006",
     name: "Comair 5191 · 2006",
     brief:
-      "CRJ cleared for runway 22 began its takeoff roll on unlit 3,501 ft runway 26 in pre-dawn darkness. Overran at ~137 kts.",
+      "CRJ cleared for runway 22 began its takeoff roll on unlit 3,501 ft runway 26 in pre-dawn darkness. Overran at ~137 kt.",
     build: buildComair5191,
     incident: {
       year: 2006,
@@ -1710,14 +1710,14 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "The crew taxied to and departed from runway 26 (3,501 ft) instead of the assigned runway 22 (7,003 ft). The aircraft ran off the end and crashed; 49 of the 50 aboard died. The NTSB cited the flight crew's failure to use available cues to confirm the airplane's position before takeoff.",
       aiWouldFlag:
-        "RUNWAY IDENTITY — the aircraft's heading on the roll (266°) matched runway 26, not the assigned runway 22 (227°). The 39° discrepancy was present from the start of the takeoff roll, inside the window where a rejected takeoff was survivable. Run from the minutes before, the alert first appears 20 s before the impact, when the roll passes 40 kt, and 11 s before the last point from which the aircraft could have stopped on the runway.",
+        "RUNWAY IDENTITY: the aircraft's heading on the roll (266°) matched runway 26, not the assigned runway 22 (227°). The 39° discrepancy was present from the start of the takeoff roll, inside the window where a rejected takeoff was survivable. Run from the minutes before, the alert first appears 20 s before the impact, when the roll passes 40 kt, and 11 s before the last point from which the aircraft could have stopped on the runway.",
     },
   },
   {
     id: "incident-aa11-2001",
     name: "American 11 · 2001 (blind spot)",
     brief:
-      "Transponder off, 100° route deviation, descending toward Manhattan. This population sees nothing — and that is the documented finding.",
+      "Transponder off, 100° route deviation, descending toward Manhattan. This population sees nothing, and that is the documented finding.",
     build: buildAA11,
     incident: {
       year: 2001,
@@ -1726,7 +1726,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "American 11 was hijacked after departing Boston; the transponder was switched off at 08:21 and the aircraft flew off-route south to Manhattan. None of the four hijacked aircraft that morning squawked 7500. Controllers tracked a primary target with no altitude readout and no identity.",
       aiWouldFlag:
-        "NOTHING — deliberately. The detectable signatures were transponder loss and flight-plan deviation. This population holds no squawk history and no flight plans, and live ADS-B cannot see a non-transponding aircraft at all. The scenario documents the blind spot; closing it requires primary-radar correlation and route-conformance monitoring, both listed as future work.",
+        "NOTHING, deliberately. The detectable signatures were transponder loss and flight-plan deviation. This population holds no squawk history and no flight plans, and live ADS-B cannot see a non-transponding aircraft at all. The scenario documents the blind spot; closing it requires primary-radar correlation and route-conformance monitoring, both listed as future work.",
     },
   },
   {
@@ -1748,7 +1748,7 @@ export const SCENARIOS: Scenario[] = [
       summary:
         "Two arrivals briefly inside warning thresholds (1.5 NM horizontal, 600 ft vertical) on parallel approaches. ATC issued a vector and the conflict resolved without RA. This scenario is a negative control: the system must NOT produce a critical proximity-conflict alert; an advisory or warning tier is acceptable.",
       aiWouldFlag:
-        "PROXIMITY CONFLICT at advisory, not critical — the pair is abreast on parallel approaches, 1.4 NM and 600 ft apart. A critical alert here would mean the detector is over-sensitive.",
+        "PROXIMITY CONFLICT at advisory, not critical: the pair is abreast on parallel approaches, 1.4 NM and 600 ft apart. A critical alert here would mean the detector is over-sensitive.",
     },
   },
   {
@@ -1797,7 +1797,7 @@ export const SCENARIOS: Scenario[] = [
     id: "negative-control-crosswind-ops",
     name: "Negative Control · Crosswind inside limits",
     brief:
-      "Sustained crosswind component ~22 kts against a 25 kt limit. Expected output: no alerts.",
+      "Sustained crosswind component ~22 kt against a 25 kt limit. Expected output: no alerts.",
     build: buildNegativeCrosswindOps,
   },
   {

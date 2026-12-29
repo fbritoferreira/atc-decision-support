@@ -28,7 +28,7 @@ export type RecordedReplay = {
   /** The range the scope opens at. */
   rangeNm: number;
   /** UTC time of the archived radar scan shown, "HH:MM"; the image is public/replays/<name>-radar.png. */
-  radarAt: string;
+  radarAt?: string;
   /** Said beside the radar label when the scan is close to empty, so a blank layer is not read as a broken one. */
   radarNote?: string;
   /** Seconds from the first frame to the instant the timeline calls zero. */
@@ -38,7 +38,7 @@ export type RecordedReplay = {
   focus: string[];
   caveats: string[];
   /** Slug of the post that measures the same event from the same data. */
-  post: string;
+  post?: string;
   /**
    * The tower frequency, where the investigation has published it: the
    * transcript's lines, timed in seconds from zero, and the recording itself
@@ -47,9 +47,14 @@ export type RecordedReplay = {
   radio?: { events: ReplayEvent[]; tape: string; tapeStartS: number; note: string };
 };
 
-const COMMON = [
-  "Traffic is what the adsb.lol open archive holds for these minutes, within 12 NM of the airport. The archive keeps a steady aircraft about every twenty seconds, so each airborne position is advanced along its recorded track to the frame time.",
-  "No weather observation is replayed: the display shows calm, clear conditions that were not observed, and the weather detectors have nothing to read. The rain radar layer is one archived national scan from within five minutes of zero (Iowa Environmental Mesonet, NEXRAD base reflectivity); it is a picture only and no detector reads it.",
+/**
+ * `observed` is the routine weather report in force at zero, read from the
+ * Iowa Environmental Mesonet archive of airport observations and replayed
+ * through the display's own weather parser.
+ */
+const common = (observed: string) => [
+  "Traffic is what the adsb.lol open archive holds for these minutes, within 12 NM of the airport. The archive keeps a steady aircraft about every twenty seconds, so each airborne position is advanced along its recorded track to the frame time. An aircraft the archive does not hear again within a minute is not drawn past its last recorded position.",
+  `One weather observation is replayed for the whole recording, ${observed}. It gives the software the altimeter setting a live picture has, which is how it tells an aircraft on a runway from one flying low over it. The rain radar layer is one archived national scan from within five minutes of zero (Iowa Environmental Mesonet, NEXRAD base reflectivity); it is a picture only and no detector reads it.`,
   "The alerts are what the software raises on this data today. Nobody saw them at the time.",
 ];
 
@@ -70,7 +75,7 @@ export const RECORDED_REPLAYS: RecordedReplay[] = [
     caveats: [
       "The fire truck is not in the picture. It carried no transponder and was never in the archive, so the software had one aircraft on a clear runway and raised nothing about it.",
       "The aircraft's own track stops in the archive about five seconds before the collision.",
-      ...COMMON,
+      ...common("the 02:51 UTC report: wind 060 degrees at 7 knots, visibility 7 miles in light rain, overcast at 9,500 feet, altimeter 29.73"),
     ],
     post: "laguardia-runway-collision",
   },
@@ -87,7 +92,7 @@ export const RECORDED_REPLAYS: RecordedReplay[] = [
     zeroS: 360,
     zeroLabel: "Zero is 04:35:17 UTC on 6 May, the first archived position of the take-off roll, at 49 knots.",
     focus: ["a03f84", "a43e5b"],
-    caveats: COMMON,
+    caveats: common("the 03:51 UTC report: wind 040 degrees at 11 knots, visibility 6 miles in light rain and mist, overcast at 600 feet, altimeter 30.11"),
     post: "laguardia-rejected-takeoff",
   },
   {
@@ -104,7 +109,7 @@ export const RECORDED_REPLAYS: RecordedReplay[] = [
     zeroS: 360,
     zeroLabel: "Zero is 18:33:05 UTC on 20 April, the closest horizontal point in the archive: 0.50 NM.",
     focus: ["a08714", "c00b8a"],
-    caveats: COMMON,
+    caveats: common("the 17:51 UTC report: wind 340 degrees at 16 knots gusting 24, visibility 10 miles, broken cloud at 8,500 feet, altimeter 30.15"),
     post: "jfk-parallel-approach-incident",
   },
   {
@@ -123,7 +128,7 @@ export const RECORDED_REPLAYS: RecordedReplay[] = [
     focus: ["a97753"],
     caveats: [
       "The helicopter is not in the picture. It is missing from the archive, so the software saw the jet and not the aircraft it collided with.",
-      ...COMMON,
+      ...common("the 00:52 UTC report: wind 290 degrees at 15 knots gusting 25, visibility 10 miles, sky clear, altimeter 29.87"),
     ],
     post: "potomac-midair-collision",
     radio: {
@@ -135,3 +140,85 @@ export const RECORDED_REPLAYS: RecordedReplay[] = [
     },
   },
 ];
+
+/**
+ * Recordings of minutes that were not chosen for anything: what the screen
+ * does when nothing is known to be wrong. Kept apart from RECORDED_REPLAYS,
+ * which is the set of events and the set the papers count over.
+ *
+ * The two of 28 December were made by polling the live feed the display
+ * reads, every ten seconds from one computer, saving each position once, and
+ * running the file through `scripts/replay-archive.mjs --screen --metar`, so
+ * the altimeter setting is known as it is on a live picture.
+ *
+ * The Kennedy one is the rest of the archive file the Kennedy event replay
+ * was cut from. It is here because the software calls a critical in it on a
+ * pair that, as far as the archive shows, flew an ordinary pair of parallel
+ * approaches: the screen with the detector wrong.
+ */
+export const ORDINARY_RECORDINGS: RecordedReplay[] = [
+  {
+    id: "recorded-atl-2026-12-28",
+    name: "Atlanta, ordinary traffic, 2026 (recorded)",
+    place: "Atlanta",
+    year: 2026,
+    summary:
+      "Seven minutes of arrivals and departures at Atlanta on the afternoon of 28 December 2026, not chosen for any event. It is here to show what the screen does when nothing is known to be wrong.",
+    icao: "KATL",
+    rangeNm: 10,
+    zeroS: 0,
+    zeroLabel: "Zero is 20:07:48 UTC on 28 December, the first frame. There is no event in this recording.",
+    focus: [],
+    caveats: [
+      "Traffic is what the adsb.lol live feed returned for these minutes, asked every ten seconds from one computer, within 12 NM of the airport. Each airborne position is advanced along its recorded track to the frame time.",
+      "One weather observation is replayed for the whole recording, the 19:52 UTC report: wind 310 degrees at 14 knots, visibility 10 miles, altimeter 30.06.",
+      "Nothing is known to have gone wrong in these minutes, and no report or tower recording was checked to confirm it. Ordinary here means not chosen for an event.",
+      "The alerts are what the software raises on this data today. Nobody saw them at the time.",
+    ],
+  },
+  {
+    id: "recorded-lga-2026-12-28",
+    name: "LaGuardia in rain and gusts, ordinary traffic, 2026 (recorded)",
+    place: "LaGuardia",
+    year: 2026,
+    summary:
+      "Seven minutes at LaGuardia on the afternoon of 28 December 2026, in rain with gusts to 30 knots, not chosen for any event. The same minutes as the Atlanta recording, at a field with crossing runways and worse weather.",
+    icao: "KLGA",
+    rangeNm: 5,
+    zeroS: 0,
+    zeroLabel: "Zero is 20:08:07 UTC on 28 December, the first frame. There is no event in this recording.",
+    focus: [],
+    caveats: [
+      "Traffic is what the adsb.lol live feed returned for these minutes, asked every ten seconds from one computer, within 12 NM of the airport. Each airborne position is advanced along its recorded track to the frame time.",
+      "One weather observation is replayed for the whole recording, the 19:51 UTC report: wind 030 degrees at 17 knots gusting 30, visibility 4 miles in light rain and mist, ceiling 2,000 feet, altimeter 29.44.",
+      "Kennedy's arrivals pass nine to ten miles to the south-east, inside the 12 miles recorded. They are another airport's traffic and the software raises nothing between them.",
+      "Nothing is known to have gone wrong in these minutes, and no report or tower recording was checked to confirm it. Ordinary here means not chosen for an event.",
+      "The alerts are what the software raises on this data today. Nobody saw them at the time.",
+    ],
+  },
+  {
+    id: "recorded-jfk-2026-04-20-after",
+    name: "Kennedy, the five minutes after, 2026 (recorded)",
+    place: "Kennedy",
+    year: 2026,
+    summary:
+      "The five minutes after the Kennedy replay ends, from the same archive. Arrivals go on to the parallel runways 31L and 31R. At 4:00 the software calls one pair critical for five seconds, the call it made on the pair that went around. This pair ends 1.1 nautical miles apart, which is the distance between the two runways.",
+    icao: "KJFK",
+    rangeNm: 10,
+    zeroS: 0,
+    zeroLabel: "Zero is 18:35:10 UTC on 20 April, five seconds after the last frame of the Kennedy replay.",
+    focus: ["a79046", "aa4ac9"],
+    caveats: [
+      "Traffic is what the adsb.lol open archive holds for these minutes, within 12 NM of the airport. The archive keeps a steady aircraft about every twenty seconds, so each airborne position is advanced along its recorded track to the frame time. The archive file ends four seconds after the last frame.",
+      "One weather observation is replayed for the whole recording, the 17:51 UTC report: wind 340 degrees at 16 knots gusting 24, visibility 10 miles, broken cloud at 8,500 feet, altimeter 30.15.",
+      "The pair called critical is DAL510, an Airbus A321neo turning north-west onto the approach to 31L at 227 knots, and AAL374, an Airbus A319 already lined up on 31R. At the call they are 1.6 NM apart and 50 feet apart in height. Forty-six seconds later, where the archive ends, they are 1.12 NM apart on tracks of 300 and 302 degrees. The two centrelines are 1.10 NM apart.",
+      "The software has no runway for DAL510 until it lines up, so its test for parallel approaches does not apply at the call. The pair that went around five minutes earlier was called the same way for the same reason. One thing on the screen differs. The call is a straight-line projection, and the screen says when an aircraft has changed track since its last position. On the pair that went around, neither changed by more than a degree in the four snapshots before one broke off. On this pair DAL510 had turned 6 degrees left on the snapshot called critical. That is two pairs, and the software tests nothing on it.",
+      "Nothing public says this pair was an event, and no report or tower recording was checked. Whether the two aircraft were separated visually, as the weather allowed, is not in the data.",
+      "The warnings in the first twenty seconds and at 2:45 are pairs of Bell helicopters ten to twelve miles west of the airport, which are not Kennedy's traffic.",
+      "The alerts are what the software raises on this data today. Nobody saw them at the time.",
+    ],
+  },
+];
+
+/** Every recording the replay screen can open. */
+export const ALL_RECORDINGS: RecordedReplay[] = [...RECORDED_REPLAYS, ...ORDINARY_RECORDINGS];

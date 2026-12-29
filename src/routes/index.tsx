@@ -1,3 +1,5 @@
+import { ALL_RECORDINGS } from "#/sim/recorded-replays";
+import { projectionBasis } from "#/sim/alert-basis";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { AlertsSidebar } from "#/components/AlertsSidebar";
@@ -19,7 +21,7 @@ export const Route = createFileRoute("/")({
   head: () =>
     seo({
       path: "/",
-      title: "ATC Decision Support — live demo",
+      title: "ATC Decision Support, live demo",
       description:
         "Interactive air traffic control decision-support prototype: eleven deterministic doctrinal detectors behind a predictive orchestrator, replayed against documented incidents including the 2025 Potomac mid-air.",
     }),
@@ -65,7 +67,13 @@ function StartHere() {
       </ul>
       <p className="m-0 mt-3 text-[12px] leading-snug text-[var(--color-text-dim)]">
         The scenario menu holds {SCENARIOS.length} in all, including ones
-        built to raise nothing.
+        built to raise nothing. Recorded traffic from{" "}
+        {new Set(ALL_RECORDINGS.map((r) => r.icao)).size} airports replays
+        through the same code,{" "}
+        <Link to="/replay/$id" params={{ id: "recorded-jfk-2026-04-20" }} search={{ view: "runway" }} className="text-[var(--color-text)] underline underline-offset-2">
+          drawn by runway
+        </Link>
+        .
       </p>
     </div>
   );
@@ -122,7 +130,7 @@ function Dashboard() {
           top right corner, one status line under it and the flight strips in
           a rail. Below that everything stacks, alerts directly under the
           radar. */}
-      <div className="flex flex-col lg:min-h-0 lg:flex-1 lg:flex-row">
+      <main className="flex flex-col lg:min-h-0 lg:flex-1 lg:flex-row">
         <div className="flex flex-col lg:min-h-0 lg:flex-1">
           <div className="relative flex flex-col lg:min-h-0 lg:flex-1">
             <div className="flex h-[min(92vw,60vh)] flex-col lg:h-auto lg:min-h-0 lg:flex-1">
@@ -132,6 +140,7 @@ function Dashboard() {
               <AlertsSidebar
                 alerts={state.alerts}
                 onHover={setHovered}
+                basisOf={(a) => projectionBasis(a, state)}
                 empty={
                   scenario === "nominal" ? (
                     <StartHere />
@@ -150,7 +159,7 @@ function Dashboard() {
             onSelect={toggleSelect}
           />
         </div>
-      </div>
+      </main>
     </div>
   );
 }

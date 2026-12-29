@@ -108,10 +108,68 @@ export const centrelineSpacingNm = (
   return endA && endB ? crossTrackToEndNm(endA.threshold, endB) : undefined;
 };
 
+/**
+ * Distance from a position to the nearest surveyed runway threshold of the
+ * airport a sector id opens with, or undefined where it has none.
+ */
+export const nearestThresholdNm = (sectorId: string, pos: { x: number; y: number }): number | undefined => {
+  const airport = AIRPORTS[sectorId.slice(0, 4)];
+  const ends = airport ? airportEndGeometries(airport) : [];
+  return ends.length === 0 ? undefined : Math.min(...ends.map((e) => Math.hypot(pos.x - e.threshold.x, pos.y - e.threshold.y)));
+};
+
+/**
+ * Angle between the landing courses of two runway ends at the airport a sector
+ * id opens with, 0 to 180 degrees, or undefined where either end has no
+ * surveyed geometry there.
+ */
+export const courseAngleDeg = (
+  sectorId: string,
+  endA: string | undefined,
+  endB: string | undefined,
+): number | undefined => {
+  const airport = AIRPORTS[sectorId.slice(0, 4)];
+  if (!airport) return undefined;
+  const ends = airportEndGeometries(airport);
+  const a = ends.find((e) => e.endLabel === endA);
+  const b = ends.find((e) => e.endLabel === endB);
+  if (!a || !b) return undefined;
+  const d = Math.abs(a.trueCourseDeg - b.trueCourseDeg) % 360;
+  return Math.min(d, 360 - d);
+};
+
 export const alongTrackToThresholdNm = (pos: { x: number; y: number }, end: EndGeometry): number => {
   const wx = pos.x - end.threshold.x;
   const wy = pos.y - end.threshold.y;
   return -(wx * end.course.x + wy * end.course.y);
+};
+
+/** Either side of the centreline: a runway is 150 ft wide at most of these fields, and 100 ft each side allows for position error. */
+const OVER_RUNWAY_HALF_WIDTH_NM = 100 / 6076.12;
+const OVER_RUNWAY_COURSE_DEG = 10;
+
+/**
+ * The end whose runway a position is over while flying that end's direction:
+ * between its threshold and the far one, within 100 ft of the centreline,
+ * track within ten degrees of the course. Undefined anywhere else, and where
+ * the airport has no surveyed ends.
+ */
+export const endOverNm = (sectorId: string, pos: { x: number; y: number }, headingDeg: number): string | undefined => {
+  const airport = AIRPORTS[sectorId.slice(0, 4)];
+  if (!airport) return undefined;
+  const ends = airportEndGeometries(airport);
+  return ends.find((end) => {
+    const far = ends.find((e) => e.runwayId === end.runwayId && e !== end);
+    const d = Math.abs(headingDeg - end.trueCourseDeg) % 360;
+    const pastNm = -alongTrackToThresholdNm(pos, end);
+    return (
+      far !== undefined &&
+      Math.min(d, 360 - d) <= OVER_RUNWAY_COURSE_DEG &&
+      crossTrackToEndNm(pos, end) <= OVER_RUNWAY_HALF_WIDTH_NM &&
+      pastNm >= 0 &&
+      pastNm <= -alongTrackToThresholdNm(far.threshold, end)
+    );
+  })?.endLabel;
 };
 
 /**

@@ -104,7 +104,7 @@ export function FlightDetailCard({ flight, pos, runways, isLive, onClose }: Prop
                       {route.origin.iata || route.origin.icao}
                     </span>
                     <span className="text-[var(--color-text-dim)]">
-                      {" "}— {route.origin.city}, {route.origin.country}
+                      {", "}{route.origin.city}, {route.origin.country}
                     </span>
                   </div>
                 )}
@@ -114,7 +114,7 @@ export function FlightDetailCard({ flight, pos, runways, isLive, onClose }: Prop
                       {route.destination.iata || route.destination.icao}
                     </span>
                     <span className="text-[var(--color-text-dim)]">
-                      {" "}— {route.destination.city}, {route.destination.country}
+                      {", "}{route.destination.city}, {route.destination.country}
                     </span>
                   </div>
                 )}

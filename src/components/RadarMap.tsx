@@ -3,6 +3,7 @@ import type { Alert, AlertSeverity, Flight, Runway, SimState, TrailPoint, Weathe
 import { Cloud, CloudRain, CloudSnow, Zap } from "lucide-react";
 import { FlightDetailCard } from "./FlightDetailCard";
 import { latLonToLocalNm } from "#/sim/airports";
+import { shownApproach } from "#/sim/rules";
 import { RUNWAY_ENDS, type RunwayEnds } from "#/sim/runway-ends-data";
 
 type Props = {
@@ -12,6 +13,8 @@ type Props = {
   fitKey?: string;
   /** Width in CSS pixels kept clear on the right for the alerts that overlay the scope. */
   clearRight?: number;
+  /** Width of whatever lies over the left of the picture, in the same units. */
+  clearLeft?: number;
   /**
    * Airport reference point of a live picture. With it the scope can show
    * observed precipitation; a scripted scenario has no real place or time to
@@ -31,8 +34,25 @@ type Props = {
    * archived scan for that time does, as a square image centred on the field.
    */
   archivedRadar?: { url: string; halfNm: number; label: string };
+  /**
+   * The picture is of a past time. Without an archived scan there is no rain
+   * to draw: the live image would put this hour's rain over that hour's traffic.
+   */
+  recorded?: boolean;
   /** The range the picture opens at, when the default fit would hide the event. */
   openRangeNm?: number;
+  /**
+   * Drawn beside the runway lanes, as the map that says where each lane's
+   * aircraft is. Labels are the callsign alone, since the lanes carry height
+   * and speed, and colour follows the lanes: warning and critical only.
+   */
+  companion?: boolean;
+  /**
+   * Aircraft that have stopped being heard, at their last position in local
+   * NM, with the seconds since. Drawn as a dashed outline: where it was, not
+   * where it is.
+   */
+  ghosts?: { id: string; callsign: string; x: number; y: number; agoS: number }[];
 };
 
 // Precipitation comes from NOAA's nowCOAST map service: the Multi-Radar
@@ -194,12 +214,31 @@ const ringStepFor = (rangeNm: number): number => {
   return 10;
 };
 
+/**
+ * The bearing the range numbers are written along: of every 15 degrees, the
+ * one farthest from any runway's axis in either direction. Along east, where
+ * they were, Atlanta's numbers sat on its extended centrelines, under the
+ * arrivals and their callsigns. No one bearing suits every field: Kennedy's
+ * runways lie on both diagonals. East when there are no runways.
+ */
+export const ringLabelBearingDeg = (runwayCoursesDeg: number[]): number => {
+  if (runwayCoursesDeg.length === 0) return 90;
+  const apart = (a: number, b: number) => {
+    const d = Math.abs(a - b) % 180;
+    return Math.min(d, 180 - d);
+  };
+  const clear = (b: number) => Math.min(...runwayCoursesDeg.map((c) => apart(b, c)));
+  // From east round, so a tie keeps the bearing nearest where the numbers used to be.
+  return Array.from({ length: 24 }, (_, i) => (90 + i * 15) % 360).reduce((best, b) => (clear(b) > clear(best) ? b : best));
+};
+
 const drawRangeRings = (
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   pxPerNm: number,
   rangeNm: number,
+  labelBearingDeg = 90,
 ) => {
   const ringStep = ringStepFor(rangeNm);
   ctx.strokeStyle = SCOPE_LINE;
@@ -215,9 +254,13 @@ const drawRangeRings = (
     ctx.stroke();
 
     ctx.setLineDash([]);
-    const labelX = cx + px + 4;
-    const labelY = cy + 3;
-    ctx.fillText(`${r}`, labelX, labelY);
+    // Inside its ring: outside, the outermost number landed on the "E" at the
+    // picture's edge and the two read as "10E".
+    const before = ctx.textAlign;
+    const rad = (labelBearingDeg * Math.PI) / 180;
+    ctx.textAlign = "center";
+    ctx.fillText(`${r}`, cx + Math.sin(rad) * (px - 9), cy - Math.cos(rad) * (px - 9) + 4);
+    ctx.textAlign = before;
   }
   ctx.setLineDash([]);
 };
@@ -346,19 +389,21 @@ const drawRunway = (
   // Parallel runways end within a few pixels of each other at tower range,
   // so their end labels were printed on top of one another ("28L" over
   // "28R"). A label that would land on one already drawn is pushed further
-  // out along its own runway's axis until it is clear.
+  // out along its own runway's axis until it is clear. One with no clear
+  // place in four tries is left out: at O'Hare's eight runways and 10 NM the
+  // names were printed over each other ("22L27L"), which names nothing. The
+  // next range in has room for them.
   const drawEndLabel = (x: number, y: number, label: string, dirRad: number) => {
     let lx = 0;
     let ly = 0;
-    for (let step = 0; step < 4; step++) {
+    let clash = true;
+    for (let step = 0; step < 4 && clash; step++) {
       const off = labelOffset + step * 11;
       lx = x + Math.cos(dirRad) * off;
       ly = y + Math.sin(dirRad) * off + 3;
-      const clash = takenLabels.some(
-        (t) => Math.abs(t.x - lx) < 22 && Math.abs(t.y - ly) < 10,
-      );
-      if (!clash) break;
+      clash = takenLabels.some((t) => Math.abs(t.x - lx) < 22 && Math.abs(t.y - ly) < 10);
     }
+    if (clash) return;
     takenLabels.push({ x: lx, y: ly });
     ctx.fillText(label, lx, ly);
   };
@@ -412,9 +457,22 @@ const CANDIDATE_OFFSETS = [
   { dx: -90, dy: -12, leftAnchor: true },
 ] as const;
 
+// Further out still, tried only for a block that every position above leaves
+// on another block or cut by the edge. At Atlanta, ten miles shown in a
+// picture 347 px wide, 26 pairs of callsigns were printed one over the other
+// in 23 of 92 frames and 25 were cut: "DAL562" over "UAL567" read "DAL562 67".
+const FAR_OFFSETS = [-78, 54, -98, 74, -118, 94].flatMap((dy) => [
+  { dx: 14, dy },
+  { dx: -14, dy, leftAnchor: true },
+  { dx: 60, dy },
+  { dx: -60, dy, leftAnchor: true },
+]);
+/** On another block (100) or cut by the edge (80 and up): worth standing further off for. */
+const UNREADABLE = 80;
+
 const candidateForPlane = (
   layout: PlaneLayout,
-  offset: typeof CANDIDATE_OFFSETS[number],
+  offset: { dx: number; dy: number; leftAnchor?: boolean },
 ): { blockX: number; blockY: number } => {
   const dx = "leftAnchor" in offset && offset.leftAnchor
     ? offset.dx - layout.blockW
@@ -453,13 +511,15 @@ const placeBlocks = (
 
   for (const layout of sorted) {
     const preferred = preferredOffsetIndex(layout.flight.headingDeg);
-    const order = [
-      preferred,
-      ...CANDIDATE_OFFSETS.map((_, i) => i).filter((i) => i !== preferred),
+    const order: { dx: number; dy: number; leftAnchor?: boolean }[] = [
+      CANDIDATE_OFFSETS[preferred],
+      ...CANDIDATE_OFFSETS.filter((_, i) => i !== preferred),
+      ...FAR_OFFSETS,
     ];
     let best: { blockX: number; blockY: number; score: number } | undefined;
-    for (const idx of order) {
-      const cand = candidateForPlane(layout, CANDIDATE_OFFSETS[idx]);
+    for (const [n, offset] of order.entries()) {
+      if (n === CANDIDATE_OFFSETS.length && best && best.score < UNREADABLE) break;
+      const cand = candidateForPlane(layout, offset);
       const rect = {
         x: cand.blockX,
         y: cand.blockY,
@@ -486,7 +546,10 @@ const placeBlocks = (
         const symbol = { x: other.px - 7, y: other.py - 7, w: 14, h: 14 };
         if (rectsOverlap(rect, symbol)) overlapPenalty += 60;
       }
-      const score = overlapPenalty + offCanvasPenalty * 0.5;
+      // A callsign cut by the edge reads as another callsign ("A4524" for
+      // RPA4524, seen on the companion view), which is worse than a block
+      // standing on a runway name. So any cut costs more than that does.
+      const score = overlapPenalty + (offCanvasPenalty > 0 ? 80 + offCanvasPenalty : 0);
       if (!best || score < best.score) {
         best = { blockX: cand.blockX, blockY: cand.blockY, score };
         if (score === 0) break;
@@ -539,6 +602,7 @@ const computeLayout = (
   f: Flight,
   highlighted: boolean,
   tier: AlertSeverity | undefined,
+  callsignOnly = false,
 ): PlaneLayout | null => {
   let { x, y } = { x: f.positionNm.x, y: f.positionNm.y };
   const distNm = Math.hypot(x, y);
@@ -558,7 +622,7 @@ const computeLayout = (
   const line1 = f.callsign;
   const altFl = String(Math.round(f.altitudeFt / 100)).padStart(3, "0");
   const spd = String(Math.round(f.speedKts)).padStart(3, "0");
-  const line2 = `${f.aircraft} ${altFl} ${spd}`;
+  const line2 = callsignOnly ? "" : `${f.aircraft} ${altFl} ${spd}`;
   ctx.font = "bold 14px 'B612 Mono', monospace";
   const w1 = ctx.measureText(line1).width;
   ctx.font = "13px 'B612 Mono', monospace";
@@ -576,27 +640,64 @@ const computeLayout = (
     line1,
     line2,
     blockW,
-    blockH: 34,
+    blockH: callsignOnly ? 19 : 34,
   };
 };
 
+/**
+ * An aircraft beyond the range: a tick on the rim along its bearing. One a
+ * warning or a critical is about is named there with its distance, in the
+ * tier's colour. The words under the lanes reach 12 NM and the picture opens
+ * at 10, and at Dallas a pair was warned about in words with nothing on the
+ * picture to say where it was.
+ */
 const drawClampedIndicator = (
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   px: number,
   py: number,
-) => {
-  ctx.strokeStyle = "rgba(170, 173, 168, 0.35)";
-  ctx.fillStyle = "rgba(170, 173, 168, 0.6)";
-  ctx.lineWidth = 1;
+  named?: { words: string; color: string; taken: { x: number; y: number; w: number; h: number }[] },
+): { x: number; y: number; w: number; h: number } | undefined => {
+  const size = named ? 1.8 : 1;
+  ctx.fillStyle = named?.color ?? "rgba(170, 173, 168, 0.6)";
   const rad = Math.atan2(py - cy, px - cx);
   ctx.beginPath();
   ctx.moveTo(px, py);
-  ctx.lineTo(px - Math.cos(rad) * 6 - Math.sin(rad) * 4, py - Math.sin(rad) * 6 + Math.cos(rad) * 4);
-  ctx.lineTo(px - Math.cos(rad) * 6 + Math.sin(rad) * 4, py - Math.sin(rad) * 6 - Math.cos(rad) * 4);
+  ctx.lineTo(px - Math.cos(rad) * 6 * size - Math.sin(rad) * 4 * size, py - Math.sin(rad) * 6 * size + Math.cos(rad) * 4 * size);
+  ctx.lineTo(px - Math.cos(rad) * 6 * size + Math.sin(rad) * 4 * size, py - Math.sin(rad) * 6 * size - Math.cos(rad) * 4 * size);
   ctx.closePath();
   ctx.fill();
+  if (!named) return undefined;
+  // Written inward from the rim, so it is inside the picture on every bearing.
+  ctx.save();
+  ctx.font = "bold 13px 'B612 Mono', monospace";
+  ctx.textAlign = Math.cos(rad) > 0.3 ? "right" : Math.cos(rad) < -0.3 ? "left" : "center";
+  ctx.textBaseline = "middle";
+  const tw = ctx.measureText(named.words).width;
+  // A warned pair is close together, so on the rim its two names want the
+  // same place. The later one steps a line at a time, up or down toward the
+  // middle, until it is free. Stepping along the bearing never cleared two
+  // names due east or west: 18 px sideways against names over 100 px wide.
+  // ponytail: six steps, then it is drawn where it is; more than six warned
+  // aircraft beyond range on one bearing is not a picture anyone reads names off.
+  let box = { x: 0, y: 0, w: tw + 4, h: 18 };
+  let tx = 0;
+  let ty = 0;
+  for (let step = 0; step < 6; step++) {
+    tx = px - Math.cos(rad) * 18;
+    ty = py - Math.sin(rad) * 18 + step * 18 * (Math.sin(rad) > 0 ? -1 : 1);
+    const left = ctx.textAlign === "right" ? tx - tw : ctx.textAlign === "left" ? tx : tx - tw / 2;
+    box = { x: left - 2, y: ty - 9, w: tw + 4, h: 18 };
+    if (!named.taken.some((t) => box.x < t.x + t.w && t.x < box.x + box.w && box.y < t.y + t.h && t.y < box.y + box.h)) break;
+  }
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#000";
+  ctx.strokeText(named.words, tx, ty);
+  ctx.fillText(named.words, tx, ty);
+  ctx.restore();
+  // Where the name is, for the callsign blocks and the next name to keep off.
+  return box;
 };
 
 const drawPlaneSymbol = (
@@ -669,7 +770,7 @@ const drawDatablock = (
   ctx.fillText(line1, blockX + 4, blockY + 14);
   ctx.font = "13px 'B612 Mono', monospace";
   ctx.fillText(line2, blockX + 4, blockY + 29);
-  if (layout.tier && !emergency) {
+  if (layout.tier && !emergency && line2) {
     ctx.font = "bold 11px 'B612 Mono', monospace";
     ctx.fillText(TIER_TAG[layout.tier], blockX + 4, blockY - 3);
   }
@@ -742,7 +843,7 @@ const drawWeatherLayer = (
 
 };
 
-export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center, mapIcao, runwayEnds, archivedRadar, openRangeNm }: Props) {
+export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, clearLeft = 0, center, mapIcao, runwayEnds, archivedRadar, recorded = false, openRangeNm, companion = false, ghosts }: Props) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const ref = useRef<HTMLCanvasElement | null>(null);
   const hitboxesRef = useRef<FlightHitbox[]>([]);
@@ -756,9 +857,11 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
   }, [fitKey]);
   const [weatherOn, setWeatherOn] = useState(false);
   // Today's rain has no place on a replay of another day.
-  const canShowPrecip = Boolean(state.live) && center !== undefined && inConus(center);
+  const canShowPrecip = Boolean(state.live) && center !== undefined && inConus(center) && (!recorded || archivedRadar !== undefined);
   // On a recording the archived scan is part of the picture, so it starts on.
-  const [precipOn, setPrecipOn] = useState(Boolean(archivedRadar));
+  // Not beside the lanes: there colour is kept for a warning, and a field of
+  // green behind the plan view is the loudest thing on the screen.
+  const [precipOn, setPrecipOn] = useState(Boolean(archivedRadar) && !companion);
   const halfNm = archivedRadar?.halfNm ?? precipHalfNm(rangeNm);
   // The image, when it was fetched, and whether the last fetch failed. Kept in
   // state so a new image redraws the scope.
@@ -850,9 +953,13 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
     // shift depends on the canvas alone, not on whether an alert is showing:
     // a picture that jumped sideways when one was raised would be worse.
     const inset = Math.max(0, Math.min(clearRight, w - h));
-    const cx = (w - inset) / 2;
+    // The same on the left, where a replay's card lies, out of what the right
+    // has left over: at Kennedy an aircraft eight miles north-west was under
+    // that card with half its callsign showing.
+    const insetLeft = Math.max(0, Math.min(clearLeft, w - h - inset));
+    const cx = insetLeft + (w - inset - insetLeft) / 2;
     const cy = h / 2;
-    const radius = Math.min(w - inset, h) / 2 - 16;
+    const radius = Math.min(w - inset - insetLeft, h) / 2 - 16;
     // Before layout the canvas has no height; an arc of negative radius throws.
     if (radius <= 0) return;
     const pxPerNm = radius / rangeNm;
@@ -871,14 +978,20 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
       ctx.drawImage(precip.img, cx - half, cy - half, half * 2, half * 2);
       ctx.restore();
     }
-    drawRangeRings(ctx, cx, cy, pxPerNm, rangeNm);
+    drawRangeRings(ctx, cx, cy, pxPerNm, rangeNm, ringLabelBearingDeg(state.runways.map((r) => r.trueCourseDeg ?? r.headingDeg)));
     drawCompassRose(ctx, cx, cy, w, h);
 
     // Seeded with the reference-point label so runway ends avoid it too.
     const takenLabels = [{ x: cx + 14, y: cy - 6 }];
-    const tiers = alertTiers(state.alerts);
+    const tiers = alertTiers(companion ? state.alerts.filter((a) => a.severity === "warning" || a.severity === "critical") : state.alerts);
     if (ground) drawGround(ctx, cx, cy, pxPerNm, ground);
     const surveyed = runwayEnds ?? (mapIcao && center ? RUNWAY_ENDS[mapIcao] : undefined);
+    const surfaceLabels: { x: number; y: number; w: number }[] = [];
+    // An aircraft at an intersection is a contact on both runways, and was marked and named twice.
+    const surfaceDrawn = new Set<string>();
+    // Drawn after every strip: drawn with its own runway, a mark and its
+    // callsign went under the next runway's line where two cross.
+    const surfaceMarks: (() => void)[] = [];
     state.runways.forEach((rwy, i) => {
       const e = surveyed?.[rwy.id];
       const ends = e && center
@@ -892,10 +1005,12 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
       if (!ends) return;
       const len = Math.hypot(ends.b.x - ends.a.x, ends.b.y - ends.a.y);
       for (const c of state.surface ?? []) {
-        if (c.runwayId !== rwy.id || state.flights.some((f) => f.id === c.id)) continue;
+        if (c.runwayId !== rwy.id || surfaceDrawn.has(c.id) || state.flights.some((f) => f.id === c.id)) continue;
+        surfaceDrawn.add(c.id);
         const k = c.alongNm / len;
         const x = cx + (ends.a.x + (ends.b.x - ends.a.x) * k) * pxPerNm;
         const y = cy + (ends.a.y + (ends.b.y - ends.a.y) * k) * pxPerNm;
+        surfaceMarks.push(() => {
         const tier = tiers.flights.get(c.id);
         const ink = tier ? TIER_COLOR[tier] : NEUTRAL.stroke;
         ctx.save();
@@ -911,10 +1026,24 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
           ctx.font = "bold 13px 'B612 Mono', monospace";
           ctx.fillStyle = ink;
           ctx.textAlign = "left";
-          ctx.fillText(`${c.callsign} ${Math.round(c.speedKts)}`, x + 10, y - 8);
+          // Two aircraft a few hundred feet apart would be written over each other: the later one drops a line.
+          const text = `${c.callsign} ${Math.round(c.speedKts)}`;
+          const w = ctx.measureText(text).width;
+          let ty = y - 8;
+          while (surfaceLabels.some((l) => Math.abs(l.y - ty) < 15 && x + 10 < l.x + l.w && l.x < x + 10 + w)) ty += 15;
+          surfaceLabels.push({ x: x + 10, y: ty, w });
+          // On black of its own: at LaGuardia a callsign on runway 13 ended at
+          // the range number and the two read as "RPA4736 492", and one moved
+          // down a line lay along the red runway and could not be read.
+          ctx.fillStyle = "#000";
+          ctx.fillRect(x + 8, ty - 11, w + 14, 14); // a character past the text, so a number just after it goes too
+          ctx.fillStyle = ink;
+          ctx.fillText(text, x + 10, ty);
         }
+        });
       }
     });
+    for (const draw of surfaceMarks) draw();
 
     const arrivals = state.flights.filter((f) => f.type === "arrival");
     const departures = state.flights.filter((f) => f.type === "departure");
@@ -928,7 +1057,63 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
       }
     }
 
+    // Beside the lanes: the projection a proximity call rests on, drawn. Each
+    // aircraft of a warned pair gets a dashed line to where the two would be
+    // closest if neither turned, with the distance between them there and the
+    // seconds to it. The rule projects straight lines; an aircraft turning
+    // onto a final leaves a curved trail behind a straight line ahead, and the
+    // reader can see the call is of that kind. In the Kennedy archive the same
+    // call was made on the pair that went around and on a pair that lined up
+    // 1.1 NM apart.
+    // Drawn on the map display too: its card states the projection in words,
+    // and words about a line the picture does not show ask to be taken on trust.
+    const projectionWords: { words: string; x: number; y: number; ink: string }[] = [];
+    {
+      for (const a of state.alerts) {
+        if (a.category !== "proximity-conflict" || a.lookaheadMin !== undefined || a.flightIds.length !== 2) continue;
+        if (a.severity !== "warning" && a.severity !== "critical") continue;
+        const [p, q] = a.flightIds.map((id) => state.flights.find((f) => f.id === id));
+        if (!p || !q) continue;
+        const c = shownApproach(p, q, a.severity === "critical");
+        if (!c) continue;
+        const end = (f: typeof p) => {
+          const rad = (f.headingDeg * Math.PI) / 180;
+          const nm = (f.speedKts / 60) * c.tauMin;
+          return { x: cx + (f.positionNm.x + Math.sin(rad) * nm) * pxPerNm, y: cy + (f.positionNm.y - Math.cos(rad) * nm) * pxPerNm };
+        };
+        const ink = TIER_COLOR[a.severity];
+        const ends = [p, q].map(end);
+        ctx.save();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        [p, q].forEach((f, i) => {
+          ctx.beginPath();
+          ctx.moveTo(cx + f.positionNm.x * pxPerNm, cy + f.positionNm.y * pxPerNm);
+          ctx.lineTo(ends[i].x, ends[i].y);
+          ctx.stroke();
+        });
+        ctx.setLineDash([]);
+        for (const e of ends) {
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 3, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+        // Numbers for a pair outside the picture would be held at its rim, beside nothing.
+        const mid = { x: (ends[0].x + ends[1].x) / 2, y: (ends[0].y + ends[1].y) / 2 };
+        if (mid.x < 0 || mid.x > w || mid.y < 0 || mid.y > h) continue;
+        projectionWords.push({
+          words: `${c.missNm.toFixed(1)} NM in ${Math.round(c.tauMin * 60)} s`,
+          x: (ends[0].x + ends[1].x) / 2,
+          y: Math.min(ends[0].y, ends[1].y) - 8,
+          ink,
+        });
+      }
+    }
+
     const visibleLayouts: PlaneLayout[] = [];
+    const rimNames: { x: number; y: number; w: number; h: number }[] = [];
     for (const f of all) {
       const layout = computeLayout(
         ctx,
@@ -939,10 +1124,21 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
         f,
         highlightedIds.includes(f.id),
         tiers.flights.get(f.id),
+        companion,
       );
       if (!layout) continue;
       if (layout.clamped) {
-        drawClampedIndicator(ctx, cx, cy, layout.px, layout.py);
+        const tier = tiers.flights.get(f.id);
+        const loud = tier === "warning" || tier === "critical";
+        const name = drawClampedIndicator(
+          ctx,
+          cx,
+          cy,
+          layout.px,
+          layout.py,
+          loud ? { words: `${f.callsign} ${Math.round(Math.hypot(f.positionNm.x, f.positionNm.y))} NM`, color: TIER_COLOR[tier], taken: rimNames } : undefined,
+        );
+        if (name) rimNames.push(name);
       } else {
         visibleLayouts.push(layout);
       }
@@ -953,7 +1149,7 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
       w,
       h,
       // Label positions are text centres; a runway-end label is about 20 by 10.
-      takenLabels.slice(1).map((t) => ({ x: t.x - 11, y: t.y - 9, w: 22, h: 11 })),
+      [...takenLabels.slice(1).map((t) => ({ x: t.x - 11, y: t.y - 9, w: 22, h: 11 })), ...rimNames],
     );
     const hits: FlightHitbox[] = [];
     for (const p of placed) {
@@ -972,6 +1168,64 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
       });
     }
     hitboxesRef.current = hits;
+
+    // After the callsigns, so none of them covers the projection's numbers.
+    for (const pw of projectionWords) {
+      ctx.save();
+      ctx.font = "bold 12px 'B612 Mono', monospace";
+      const tw = ctx.measureText(pw.words).width;
+      // Kept inside the canvas (the pair is often near its edge) and off the
+      // callsigns and marks: of a grid of places around the closest point,
+      // the nearest that touches neither.
+      // ponytail: 33 places within 75 px, then the nearest whatever it
+      // covers. A plan view too crowded for that is one nobody reads numbers off.
+      const side = tw / 2 + 16;
+      const tries = [0, -side, side]
+        .flatMap((dx) => [0, -15, 15, -30, 30, -45, 45, -60, 60, -75, 75].map((dy) => ({ dx, dy })))
+        .sort((p, q) => Math.hypot(p.dx / 2, p.dy) - Math.hypot(q.dx / 2, q.dy))
+        .map(({ dx, dy }) => ({
+          x: Math.max(4, Math.min(w - tw - 4, pw.x + dx - tw / 2)),
+          y: Math.max(14, Math.min(h - 6, pw.y + dy)),
+        }));
+      const clear = ({ x, y }: { x: number; y: number }) =>
+        hits.every(
+          (b) =>
+            (x + tw + 2 < b.blockX || x - 2 > b.blockX + b.blockW || y + 4 < b.blockY || y - 11 > b.blockY + b.blockH) &&
+            // nor the aircraft's own mark, which is about 12 px across
+            (b.px < x - 8 || b.px > x + tw + 8 || b.py < y - 17 || b.py > y + 10),
+        );
+      const { x: tx, y: ty } = tries.find(clear) ?? tries[0];
+      ctx.fillStyle = "#000";
+      ctx.fillRect(tx - 2, ty - 11, tw + 4, 15);
+      ctx.fillStyle = pw.ink;
+      ctx.textAlign = "left";
+      ctx.fillText(pw.words, tx, ty);
+      ctx.restore();
+    }
+
+    for (const g of ghosts ?? []) {
+      if (Math.hypot(g.x, g.y) > rangeNm) continue;
+      const gx = cx + g.x * pxPerNm;
+      const gy = cy + g.y * pxPerNm;
+      ctx.save();
+      ctx.strokeStyle = NEUTRAL.stroke;
+      ctx.globalAlpha = 0.7;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(gx - 6, gy - 6, 12, 12);
+      ctx.setLineDash([]);
+      ctx.font = "12px 'B612 Mono', monospace";
+      ctx.textAlign = "left";
+      const words = `${g.callsign} not heard ${g.agoS} s`;
+      // Backed in black: the last position is often on the airfield, over the runways' own lines.
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#000";
+      ctx.fillRect(gx + 9, gy - 8, ctx.measureText(words).width + 4, 16);
+      ctx.fillStyle = NEUTRAL.stroke;
+      ctx.globalAlpha = 0.7;
+      ctx.fillText(words, gx + 11, gy + 4);
+      ctx.restore();
+    }
 
     if (weatherOn) {
       // Not drawn on a live picture until an observation exists for the
@@ -1072,28 +1326,10 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
           ? CloudRain
           : Cloud;
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div ref={wrapRef} className="radar-canvas flex-1 relative overflow-hidden">
-        <canvas
-          ref={ref}
-          onClick={onCanvasClick}
-          onMouseMove={onCanvasMove}
-          className="absolute inset-0 w-full h-full cursor-crosshair"
-        />
-        {selected && (
-          <FlightDetailCard
-            flight={selected.flight}
-            pos={selected.pos}
-            runways={state.runways}
-            isLive={state.live}
-            onClose={() => setSelected(null)}
-          />
-        )}
-        {/* Range and weather controls sit on the scope, bottom left, where
-            they cost the picture no height. The buttons step through fixed
-            ranges; the wheel still zooms continuously. */}
-        <div className="panel absolute bottom-3 left-3 flex items-center gap-1 px-2 py-1.5 font-mono text-[12px]">
+  // Range and weather controls. The buttons step through fixed ranges; the
+  // wheel still zooms continuously.
+  const controls = (
+    <>
           <button
             type="button"
             aria-label="Zoom out"
@@ -1163,7 +1399,7 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
             </button>
           )}
           {precipOn && precip && (
-            <span className="px-1 text-[11px] whitespace-nowrap text-[var(--color-text-dim)]">
+            <span className="px-1 text-[11px] text-[var(--color-text-dim)]">
               {precip === "failed"
                 ? "Radar image unavailable"
                 : (archivedRadar?.label ?? `NOAA radar, ${precip.at.toISOString().slice(11, 16)}Z`)}
@@ -1179,8 +1415,39 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, center
               Map © OpenStreetMap contributors
             </a>
           )}
-        </div>
+    </>
+  );
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div ref={wrapRef} className="radar-canvas flex-1 relative overflow-hidden">
+        <canvas
+          ref={ref}
+          onClick={onCanvasClick}
+          onMouseMove={onCanvasMove}
+          className="absolute inset-0 w-full h-full cursor-crosshair"
+        />
+        {selected && (
+          <FlightDetailCard
+            flight={selected.flight}
+            pos={selected.pos}
+            runways={state.runways}
+            isLive={state.live}
+            onClose={() => setSelected(null)}
+          />
+        )}
+        {/* On the scope, bottom left, where they cost the picture no height.
+            Beside the lanes the plan view is small and the box hid the traffic
+            south of the field, so there they go under it. */}
+        {!companion && (
+          <div className="panel absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1 px-2 py-1.5 font-mono text-[12px]">
+            {controls}
+          </div>
+        )}
       </div>
+      {companion && (
+        <div className="flex flex-none flex-wrap items-center gap-1 border-t border-[var(--color-line)] px-2 py-1 font-mono text-[12px]">{controls}</div>
+      )}
     </div>
   );
 }

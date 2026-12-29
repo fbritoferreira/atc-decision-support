@@ -47,7 +47,7 @@ if (shellExists) {
   console.log("[postbuild] _shell.html -> 404.html (noindex)");
 }
 
-// The generated sitemap needs three corrections before it is valid and complete:
+// The generated sitemap needs four corrections before it is valid and complete:
 // the namespace must be the literal http:// sitemap protocol URI (strict
 // validators reject the https variant), "/" is omitted entirely, and link
 // crawling adds "/live" alongside "/live/" — two URLs for one page. Pages
@@ -63,6 +63,9 @@ if (await exists(sitemapPath)) {
   const seen = new Set();
   xml = xml.replace(/\s*<url>[\s\S]*?<\/url>/g, (block) => {
     const loc = block.match(/<loc>(.*?)<\/loc>/)?.[1] ?? "";
+    // A link that carries a query is a view of a page already listed, and the
+    // crawler writes it with a slash after the query, which is no address.
+    if (loc.includes("?")) return "";
     const normalised = loc.replace(/\/?$/, "/");
     if (!normalised || seen.has(normalised)) return "";
     seen.add(normalised);

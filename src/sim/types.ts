@@ -150,6 +150,11 @@ export type SurfaceContact = {
   speedKts: number;
   /** 1 moving toward the second-named end, -1 toward the first, 0 neither. */
   direction: 1 | -1 | 0;
+  /**
+   * The report carried no track and no heading, so a `direction` of 0 here
+   * means "not known", where otherwise it means "pointing along neither end".
+   */
+  noHeading?: true;
   /** Pressure altitude in feet, or undefined when the aircraft reports itself on the ground. */
   altitudeFt: number | undefined;
 };
@@ -173,7 +178,8 @@ export type FinalContact = {
   speedKts: number;
 };
 
-export type TrailPoint = { x: number; y: number; alt: number };
+/** Where an aircraft was at one snapshot, and the track it reported there (degrees true; absent on points made before tracks were kept). */
+export type TrailPoint = { x: number; y: number; alt: number; track?: number };
 
 /** Re-exported shape from lifecycle.ts, declared here to avoid a cycle. */
 export type TrackedAlert = Alert & {
@@ -205,6 +211,12 @@ export type SimState = {
   surface?: SurfaceContact[];
   /** Aircraft on short final to a runway in the latest picture. Live mode only. */
   onFinal?: FinalContact[];
+  /**
+   * Every aircraft with a fresh position in the latest picture, whatever it is doing. `flights` and
+   * `surface` hold only the ones this airport's rules read, so an aircraft
+   * missing from both may have turned off a runway and still be heard.
+   */
+  heard?: string[];
   /** Field elevation of the airport this state describes, feet. Live mode only. */
   fieldElevationFt?: number;
   /**

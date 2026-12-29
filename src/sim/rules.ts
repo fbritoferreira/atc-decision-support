@@ -1,5 +1,5 @@
 import { heightAboveFieldFt, LANDED_HEIGHT_FT } from "./height-above-field";
-import { centrelineSpacingNm } from "./runway-geometry";
+import { centrelineSpacingNm, courseAngleDeg, endOverNm, nearestThresholdNm } from "./runway-geometry";
 import type { Alert, Flight, Runway, SimState, SurfaceContact } from "./types";
 import type { CwtCategory } from "./types-cwt";
 import { cwtFromType } from "./cwt-lookup";
@@ -328,6 +328,56 @@ type WakePair = {
   /** False when the follower is outside the vortex band, so no requirement applies. */
   withinBand: boolean;
 };
+/**
+ * True for an aircraft at or below the landed height above the field: in the
+ * flare, rolling out, or rolling for take-off. Both the elevation and the
+ * altimeter setting must be known. Without them a pressure altitude is good
+ * to a few hundred feet only, nothing is called landed, and a scripted
+ * scenario, which has neither, is unaffected.
+ */
+const onTheSurface = (state: SimState) => {
+  const { fieldElevationFt } = state;
+  const { altimeterHpa } = state.weather;
+  return (f: Flight): boolean =>
+    fieldElevationFt !== undefined &&
+    altimeterHpa !== undefined &&
+    heightAboveFieldFt(f.altitudeFt, fieldElevationFt, altimeterHpa) <= LANDED_HEIGHT_FT;
+};
+
+/**
+ * Beyond this distance from the field's runways, an aircraft under the floor
+ * below is not flying to or from this field.
+ */
+const OWN_FIELD_RADIUS_NM = 2;
+/**
+ * Feet of height per nautical mile beyond that radius. A three-degree approach
+ * gains 318 ft per mile, so an aircraft under half of that, miles out, is not
+ * descending to a runway here; and a departure is above it within a mile of
+ * lifting off.
+ */
+const OWN_FIELD_FLOOR_FT_PER_NM = 150;
+
+/**
+ * True for an aircraft that is low and far from this field's runways: landing
+ * at, or leaving, somewhere else. The picture reaches 40 NM, which at
+ * LaGuardia takes in Kennedy's final approach nine miles away and at Atlanta a
+ * helipad ten miles north. Needs the elevation and the altimeter setting, like
+ * `onTheSurface`; without them nothing is called elsewhere.
+ * ponytail: read by the proximity detector only. The other detectors still
+ * count such an aircraft as this field's; the full repair is at ingest, which
+ * would attribute it to the field it is using.
+ */
+const flyingElsewhere = (state: SimState) => {
+  const { fieldElevationFt } = state;
+  const { altimeterHpa } = state.weather;
+  return (f: Flight): boolean => {
+    if (fieldElevationFt === undefined || altimeterHpa === undefined) return false;
+    const awayNm =
+      (nearestThresholdNm(state.sectorId, f.positionNm) ?? Math.hypot(f.positionNm.x, f.positionNm.y)) - OWN_FIELD_RADIUS_NM;
+    return awayNm > 0 && heightAboveFieldFt(f.altitudeFt, fieldElevationFt, altimeterHpa) < OWN_FIELD_FLOOR_FT_PER_NM * awayNm;
+  };
+};
+
 const wakeCandidatePairsInternal = (state: SimState): WakePair[] => {
   const pairs: WakePair[] = [];
   // Live ingest keeps an arrival on `final` through touchdown and rollout,
@@ -336,14 +386,9 @@ const wakeCandidatePairsInternal = (state: SimState): WakePair[] => {
   // landed, so such an aircraft leaves the sequence here. Both the elevation
   // and the altimeter setting must be known: without them the height is good
   // to a few hundred feet only, and the pair is kept.
-  // ponytail: wake only. Other pair detectors still see a rolling-out arrival
-  // as airborne; the full repair is a `landed` phase assigned at ingest.
-  const { fieldElevationFt } = state;
-  const { altimeterHpa } = state.weather;
-  const hasLanded = (f: Flight): boolean =>
-    fieldElevationFt !== undefined &&
-    altimeterHpa !== undefined &&
-    heightAboveFieldFt(f.altitudeFt, fieldElevationFt, altimeterHpa) <= LANDED_HEIGHT_FT;
+  // ponytail: wake and proximity only. The full repair is a `landed` phase
+  // assigned at ingest, which every pair detector would then read.
+  const hasLanded = onTheSurface(state);
   for (const [rwy, flights] of Object.entries(groupByRunway(state))) {
     // Wake separation governs aircraft ESTABLISHED ON FINAL, and phase alone
     // does not establish that: this model's "approach" is anything below
@@ -495,7 +540,7 @@ const detectWakeSpacing = (state: SimState): Alert[] => {
                     ? " Conditions are visual: if the trailing pilot has accepted visual separation, this minimum does not apply to the pair (JO 7110.65 7-2-1), which is unobservable from surveillance."
                     : ""
                 }`,
-          suggestedAction: `Vector ${trail.callsign} for 360° or reduce to 180 kts; consider re-sequencing to another runway if one is available.`,
+          suggestedAction: `Vector ${trail.callsign} for 360° or reduce to 180 kt; consider re-sequencing to another runway if one is available.`,
           createdAtTick: state.tick,
           runwayId: rwy,
         });
@@ -608,7 +653,7 @@ const runwayConflictsOnStrip = (
         severity: "critical",
         category: "runway-conflict",
         title: `${rwy} occupied ahead of ${roller.f.callsign}`,
-        detail: `${roller.f.callsign} at ${Math.round(roller.f.speedKts)} kt on the runway, ${ahead.f.callsign} ${feet} ft ahead at ${Math.round(ahead.f.speedKts)} kt`,
+        detail: `${roller.f.callsign} at ${Math.round(roller.f.speedKts)} kt on the runway, ${ahead.f.callsign} ${feet.toLocaleString("en-US")} ft ahead at ${Math.round(ahead.f.speedKts)} kt`,
         flightIds: [roller.f.id, ahead.f.id],
         reason: `Two aircraft are on runway ${rwy} and one of them is rolling toward the other.`,
         suggestedAction: `Stop ${roller.f.callsign}; confirm ${ahead.f.callsign} is clear before the runway is used.`,
@@ -776,7 +821,7 @@ const runwayOccupied = (state: SimState): Alert[] => {
         severity: "critical",
         category: "runway-conflict",
         title: `${roller.runwayId} occupied ahead of ${roller.callsign}`,
-        detail: `${roller.callsign} at ${Math.round(roller.speedKts)} kt on the runway, ${ahead.callsign} ${feet} ft ahead at ${Math.round(ahead.speedKts)} kt`,
+        detail: `${roller.callsign} at ${Math.round(roller.speedKts)} kt on the runway, ${ahead.callsign} ${feet.toLocaleString("en-US")} ft ahead at ${Math.round(ahead.speedKts)} kt`,
         flightIds: [roller.id, ahead.id],
         reason: `Two aircraft are on runway ${roller.runwayId} and one of them is rolling toward the other.`,
         suggestedAction: `Stop ${roller.callsign}, or send it around if it is landing; confirm ${ahead.callsign} is clear before the runway is used.`,
@@ -809,7 +854,7 @@ const runwayOccupied = (state: SimState): Alert[] => {
         severity: "critical",
         category: "runway-conflict",
         title: `${arrival.runwayId} occupied, ${arrival.callsign} ${Math.round(secs)} s from the threshold`,
-        detail: `${arrival.callsign} on final at ${Math.round(arrival.speedKts)} kt, ${standing.callsign} standing ${Math.round((pastNm * 6076.12) / 10) * 10} ft past the threshold`,
+        detail: `${arrival.callsign} on final at ${Math.round(arrival.speedKts)} kt, ${standing.callsign} standing ${(Math.round((pastNm * 6076.12) / 10) * 10).toLocaleString("en-US")} ft past the threshold`,
         flightIds: [arrival.id, standing.id],
         reason: `An arrival must not cross the threshold until a departure ahead is airborne and at least 6,000 ft along the runway, or has left it (JO 7110.65 3-10-3). ${standing.callsign} is not moving and ${arrival.callsign} is ${Math.round(secs)} s out; the ${ARRIVAL_COMMITTED_S} s is a parameter of this software and not a figure from the order.`,
         suggestedAction: `Send ${arrival.callsign} around unless ${standing.callsign} is confirmed rolling or clear.`,
@@ -968,10 +1013,12 @@ const detectCrosswind = (state: SimState): Alert[] => {
         id: `cw-${r.id}`,
         severity: cw > CROSSWIND_LIMIT_KTS + 5 ? "critical" : "warning",
         category: "crosswind",
-        title: `Crosswind ${cw.toFixed(0)} kts on ${r.id} exceeds limit`,
-        detail: `Wind ${state.weather.windDirDeg}°/${state.weather.windKts}G${state.weather.gustsKts} kts; ${r.id} heading ${r.headingDeg}°`,
+        title: `Crosswind ${cw.toFixed(0)} kt on ${r.id} exceeds limit`,
+        detail: `Wind ${state.weather.windDirDeg}°/${state.weather.windKts}G${state.weather.gustsKts} kt; ${r.id} heading ${r.headingDeg}°`,
         flightIds: using.map((f) => f.id),
-        reason: `Demonstrated crosswind component limit ~${CROSSWIND_LIMIT_KTS} kts for narrow-body and most heavy types.`,
+        // Named so a display can mark the runway itself and not only the aircraft on it.
+        runwayId: r.id,
+        reason: `Demonstrated crosswind component limit ~${CROSSWIND_LIMIT_KTS} kt for narrow-body and most heavy types.`,
         suggestedAction: `Switch operations to a runway better aligned with the wind, or hold arrivals.`,
         createdAtTick: state.tick,
       });
@@ -1129,7 +1176,7 @@ const detectRunwayIdentity = (state: SimState): Alert[] => {
         : `${f.callsign} heading ${Math.round(f.headingDeg)}° does not match ${assigned.id}`,
       detail: actual
         ? `Heading ${Math.round(f.headingDeg)}° matches ${actual.id} (${actual.lengthFt.toLocaleString()} ft); clearance was ${assigned.id} (${assigned.lengthFt.toLocaleString()} ft)`
-        : `Assigned ${assigned.id} course ${Math.round(assignedCourse)}°, aircraft heading ${Math.round(f.headingDeg)}° at ${Math.round(f.speedKts)} kts`,
+        : `Assigned ${assigned.id} course ${Math.round(assignedCourse)}°, aircraft heading ${Math.round(f.headingDeg)}° at ${Math.round(f.speedKts)} kt`,
       flightIds: [f.id],
       reason: `A takeoff roll on a runway other than the cleared one invalidates every assumption behind the clearance: length, obstacle clearance, and traffic separation.`,
       suggestedAction: `Cancel takeoff clearance immediately; instruct ${f.callsign} to reject if speed permits.`,
@@ -1204,10 +1251,10 @@ const detectWeatherShift = (state: SimState): Alert[] => {
       id: "wx-gusts",
       severity: "advisory",
       category: "weather-shift",
-      title: `Gust spread ${gustSpread.toFixed(0)} kts indicates unstable wind`,
-      detail: `Sustained ${wx.windKts} kts, gusting ${wx.gustsKts} kts from ${wx.windDirDeg}°`,
+      title: `Gust spread ${gustSpread.toFixed(0)} kt indicates unstable wind`,
+      detail: `Sustained ${wx.windKts} kt, gusting ${wx.gustsKts} kt from ${wx.windDirDeg}°`,
       flightIds: active.map((f) => f.id),
-      reason: `A gust spread of 15 kts or more means the crosswind component varies faster than a runway-configuration decision can track.`,
+      reason: `A gust spread of 15 kt or more means the crosswind component varies faster than a runway-configuration decision can track.`,
       suggestedAction: `Re-evaluate runway configuration on the next observation; brief arrivals on gust-additive approach speeds.`,
       createdAtTick: state.tick,
     });
@@ -1219,7 +1266,7 @@ const detectWeatherShift = (state: SimState): Alert[] => {
       severity: "warning",
       category: "weather-shift",
       title: `Thunderstorm reported at the field`,
-      detail: `Condition ${wx.condition}, wind ${wx.windDirDeg}°/${wx.windKts}G${wx.gustsKts} kts`,
+      detail: `Condition ${wx.condition}, wind ${wx.windDirDeg}°/${wx.windKts}G${wx.gustsKts} kt`,
       flightIds: active.map((f) => f.id),
       reason: `Convective activity over the field brings windshear and microburst risk on both approach and departure paths.`,
       suggestedAction: `Consider a ground stop for departures; brief arrivals on windshear escape procedures.`,
@@ -1330,10 +1377,10 @@ const detectSquawkEmergency = (state: SimState): Alert[] => {
       id: `squawk-${f.id}`,
       severity: m.severity,
       category: "squawk-emergency",
-      title: `${f.callsign} squawking ${f.squawk} — ${m.label}`,
+      title: `${f.callsign} squawking ${f.squawk}, ${m.label}`,
       detail: `${f.aircraft} ${Math.round(f.altitudeFt / 100)
         .toString()
-        .padStart(3, "0")} ${Math.round(f.speedKts)} kts, phase ${f.phase}`,
+        .padStart(3, "0")} ${Math.round(f.speedKts)} kt, phase ${f.phase}`,
       flightIds: [f.id],
       reason: `Transponder code ${f.squawk} is the international ${m.label} signal and overrides all routine handling.`,
       suggestedAction: m.action,
@@ -1389,11 +1436,12 @@ const velocityNmPerMin = (f: Flight) => {
 };
 
 /**
- * Converging-pair test: tau (minutes to closest point of approach) and the
- * miss distance at that point, from relative position and velocity.
+ * Where two aircraft would be closest if neither turned or changed speed:
+ * minutes to that point and the distance between them there. Undefined for a
+ * pair that is not closing. Exported so the screen can draw the projection a
+ * critical rests on from the function that made it.
  */
-const isConvergingCritical = (a: Flight, b: Flight, vertFt: number): boolean => {
-  if (vertFt >= VERTICAL_CRITICAL_FT) return false;
+export const closestApproach = (a: Flight, b: Flight): { tauMin: number; missNm: number } | undefined => {
   const rx = b.positionNm.x - a.positionNm.x;
   const ry = b.positionNm.y - a.positionNm.y;
   const va = velocityNmPerMin(a);
@@ -1406,13 +1454,39 @@ const isConvergingCritical = (a: Flight, b: Flight, vertFt: number): boolean => 
   // formation or a parallel approach whatever its spacing, and a diverging
   // pair has already had its moment; both keep the warning tier from the
   // envelope test above.
-  if (closingSpeedSq < 1e-9) return false;
+  if (closingSpeedSq < 1e-9) return undefined;
   const tauMin = -(rx * vxRel + ry * vyRel) / closingSpeedSq;
-  if (tauMin <= 0) return false; // diverging
-  if (tauMin > TAU_CRITICAL_S / 60) return false; // closure too slow to be TCAS-grade
+  if (tauMin <= 0) return undefined; // diverging
   const cpaX = rx + vxRel * tauMin;
   const cpaY = ry + vyRel * tauMin;
-  return Math.hypot(cpaX, cpaY) < DMOD_NM;
+  return { tauMin, missNm: Math.hypot(cpaX, cpaY) };
+};
+
+/**
+ * The projection when it is worth showing a reader: closest point between ten
+ * and ninety seconds ahead. Nearer than that the distance now is the answer,
+ * and further a straight line says little about where either will be. The
+ * plan view's dashed lines and the words both go through here, so they appear
+ * and go together.
+ *
+ * A critical is the exception to the ten seconds: that tier is the projection
+ * and nothing else, so it is shown however near the closest point is. Without
+ * this the most urgent call was the one printed with no basis.
+ */
+export const shownApproach = (a: Flight, b: Flight, critical = false) => {
+  const c = closestApproach(a, b);
+  return c && (critical || c.tauMin >= 10 / 60) && c.tauMin <= 1.5 ? c : undefined;
+};
+
+/**
+ * Converging-pair test: tau (minutes to closest point of approach) and the
+ * miss distance at that point, from relative position and velocity.
+ */
+const isConvergingCritical = (a: Flight, b: Flight, vertFt: number): boolean => {
+  if (vertFt >= VERTICAL_CRITICAL_FT) return false;
+  const c = closestApproach(a, b);
+  // Beyond the tau limit the closure is too slow to be TCAS-grade.
+  return c !== undefined && c.tauMin <= TAU_CRITICAL_S / 60 && c.missNm < DMOD_NM;
 };
 
 /**
@@ -1475,14 +1549,17 @@ export type ProximityCandidate = {
 
 export const proximityCandidatePairs = (state: SimState): ProximityCandidate[] => {
   const out: ProximityCandidate[] = [];
+  const landed = onTheSurface(state);
+  const elsewhere = flyingElsewhere(state);
   const active = state.flights.filter(
-    (f) => f.phase !== "at-gate" && f.altitudeFt > 0,
+    (f) => f.phase !== "at-gate" && f.altitudeFt > 0 && !landed(f),
   );
   const seen = new Set<string>();
   for (let i = 0; i < active.length; i++) {
     for (let j = i + 1; j < active.length; j++) {
       const a = active[i];
       const b = active[j];
+      if (elsewhere(a) && elsewhere(b)) continue;
       const key = [a.id, b.id].sort().join("-");
       if (seen.has(key)) continue;
       seen.add(key);
@@ -1532,9 +1609,27 @@ const runwayCourseNumber = (designator: string): number => {
   return m ? Number.parseInt(m[0], 10) : Number.NaN;
 };
 
-const parallelRunwayPair = (a: Flight, b: Flight): boolean => {
+/**
+ * Surveyed courses this close are one direction. The label test above misses
+ * parallels numbered two apart, which is how an airport with more than three
+ * of them names the outer ones: Atlanta's 26R and 28 are 0.0 degrees apart.
+ * Across the 45 airports in the registry on 2026-12-28, surveyed courses
+ * within this of each other and labels more than one apart occur at Atlanta
+ * only (08L, 08R, 26L and 26R against 10 and 28), 100 of its 1,232 pair rows
+ * in the tuned16 window. The label test is kept beside it, for fields with no
+ * surveyed ends and for the scripted scenarios.
+ */
+const PARALLEL_COURSE_DEG = 5;
+
+const parallelRunwayPairAt = (sectorId: string) => (a: Flight, b: Flight): boolean => {
   if (!a.assignedRunway || !b.assignedRunway) return false;
   if (a.assignedRunway === b.assignedRunway) return false;
+  const surveyed = courseAngleDeg(sectorId, a.assignedRunway, b.assignedRunway);
+  // Where both ends are surveyed the survey decides, both ways. The labels
+  // used to be asked again after it said no, and they call Boston's 14/32
+  // parallel to its 15s, which lie 9.5 degrees off it: the one such case in
+  // the 45 airports.
+  if (surveyed !== undefined) return surveyed <= PARALLEL_COURSE_DEG;
   const na = runwayCourseNumber(a.assignedRunway);
   const nb = runwayCourseNumber(b.assignedRunway);
   if (Number.isNaN(na) || Number.isNaN(nb)) return false;
@@ -1547,7 +1642,7 @@ const parallelRunwayPair = (a: Flight, b: Flight): boolean => {
  * as a parallel approach.
  *
  * Two aircraft each on its own centreline cannot be closer together than the
- * centrelines are. `parallelRunwayPair` compares runway labels only, so until
+ * centrelines are. `parallelRunwayPair` compared runway labels only, so until
  * 2026-12-15 an aircraft that had left its course toward the other runway was
  * still "abreast on parallel approaches" for as long as attribution held its
  * label, and attribution holds within 0.6 NM of a centreline. The 20 April
@@ -1578,14 +1673,43 @@ const detectProximityConflict = (state: SimState): Alert[] => {
   // docs/departure-proximity-blindspot.md. The altitude floor and the at-gate
   // exclusion stay: an aircraft on a stand or on the ground is not in an
   // airborne conflict.
-  const active = state.flights.filter(
-    (f) => f.phase !== "at-gate" && f.altitudeFt > 0,
-  );
+  //
+  // That floor compares against zero, which is the ground only in a scripted
+  // scenario. A transponder reports pressure altitude above sea level, so on a
+  // live picture it excluded nobody: an arrival rolling out at 130 kt, and a
+  // departure on its take-off roll, went on being paired as airborne with the
+  // traffic on the next runway. Measured on 7.7 minutes of ordinary traffic
+  // at Atlanta (2026-12-28, 20:08Z to 20:15Z, 92 snapshots, altimeter 1018.4):
+  // 44 of 78 warning-or-critical rows had one aircraft at or below 50 ft above
+  // the field, and both critical rows were two aircraft on the ground on
+  // 27L and 27R. So an aircraft the altimeter puts on the surface is left out
+  // here too. What happens between aircraft on a runway is the runway
+  // detectors' to judge, from positions along it.
+  //
+  // And a pair of aircraft that are both low and miles from this field's
+  // runways is another field's traffic. On the same day, all 20 warning rows
+  // in 7.4 minutes at LaGuardia were arrivals on Kennedy's final approach,
+  // nine to ten miles away, and 15 of the 24 rows then left at Atlanta were
+  // two helicopters at a helipad ten miles north. One such aircraft against
+  // one of this field's own is still a pair.
+  //
+  // And an arrival stops carrying its runway the moment it passes the
+  // threshold, which is right for an approach and leaves an aircraft in the
+  // flare with no runway for the parallel test below. All 9 warning rows left
+  // at Atlanta were such a pair. So an aircraft with no runway that is over
+  // one, flying along it, is read as on that runway.
+  const landed = onTheSurface(state);
+  const elsewhere = flyingElsewhere(state);
+  const parallelRunwayPair = parallelRunwayPairAt(state.sectorId);
+  const active = state.flights
+    .filter((f) => f.phase !== "at-gate" && f.altitudeFt > 0 && !landed(f))
+    .map((f) => (f.assignedRunway ? f : { ...f, assignedRunway: endOverNm(state.sectorId, f.positionNm, f.headingDeg) }));
   const seen = new Set<string>();
   for (let i = 0; i < active.length; i++) {
     for (let j = i + 1; j < active.length; j++) {
       const a = active[i];
       const b = active[j];
+      if (elsewhere(a) && elsewhere(b)) continue;
       const horizNm = Math.hypot(a.positionNm.x - b.positionNm.x, a.positionNm.y - b.positionNm.y);
       const vertFt = Math.abs(a.altitudeFt - b.altitudeFt);
       if (horizNm < PROXIMITY_HORIZONTAL_NM && vertFt < PROXIMITY_VERTICAL_FT) {
@@ -1627,13 +1751,15 @@ const detectProximityConflict = (state: SimState): Alert[] => {
           severity: critical ? "critical" : parallel ? "advisory" : "warning",
           category: "proximity-conflict",
           title: parallel
-            ? `${a.callsign} and ${b.callsign} abreast on parallel approaches — ${horizNm.toFixed(1)} NM / ${Math.round(vertFt)} ft`
-            : `${a.callsign} and ${b.callsign} converging — ${horizNm.toFixed(1)} NM / ${Math.round(vertFt)} ft`,
+            ? `${a.callsign} and ${b.callsign} abreast on parallel approaches, ${horizNm.toFixed(1)} NM / ${Math.round(vertFt)} ft`
+            : `${a.callsign} and ${b.callsign} converging, ${horizNm.toFixed(1)} NM / ${Math.round(vertFt)} ft`,
           detail: `${a.callsign} ${Math.round(a.altitudeFt / 100).toString().padStart(3, "0")}, ${b.callsign} ${Math.round(b.altitudeFt / 100).toString().padStart(3, "0")}`,
           flightIds: [a.id, b.id],
           reason: parallel
             ? `Aircraft attributed to distinct parallel runways (${a.assignedRunway}, ${b.assignedRunway}) with no convergence: simultaneous parallel approach geometry, ordinary at this spacing. Escalates only if the pair begins converging (tau test).`
-            : `TCAS RA threshold ~0.5 NM horizontal / 200 ft vertical. Below ${PROXIMITY_HORIZONTAL_NM} NM / ${PROXIMITY_VERTICAL_FT} ft = warning.`,
+            : // Says what the tiers test. The old wording gave 0.5 NM as if it were
+              // a distance between the aircraft now; a pair goes critical at 1.6 NM.
+              `Inside ${PROXIMITY_HORIZONTAL_NM} NM and ${PROXIMITY_VERTICAL_FT} ft is a warning. Critical needs the two under ${VERTICAL_CRITICAL_FT} ft apart now and a straight-line projection of both tracks passing within ${DMOD_NM} NM inside ${TAU_CRITICAL_S} s. The projection assumes neither aircraft turns. The figures approximate TCAS resolution-advisory thresholds.`,
           suggestedAction: `Issue immediate vector or altitude change to one aircraft. Confirm visual on both.`,
           createdAtTick: state.tick,
         });
