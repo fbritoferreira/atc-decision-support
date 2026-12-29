@@ -333,8 +333,10 @@ export function TowerPicture({
   // "then": a lane short of room cuts them to "+1" or to a count, and on a
   // phone names none, so they are not something the lane can be said to show.
   const onLane = new Set(profiles.flatMap((p) => [...p.marks, ...p.crossings.flatMap((c) => c.traffic)].map((m) => m.id)));
+  // A weather alert lists every aircraft in the picture, so it is about none
+  // of them: at Linate its line said SAS686 was on no runway's line.
   const offLane = (a: Alert): string[] =>
-    a.flightIds.filter((id) => !onLane.has(id)).flatMap((id) => state.flights.find((f) => f.id === id)?.callsign ?? []);
+    (a.category === "weather-shift" ? [] : a.flightIds).filter((id) => !onLane.has(id)).flatMap((id) => state.flights.find((f) => f.id === id)?.callsign ?? []);
   const lines: { alert: Alert; others: number }[] = [];
 
   for (const a of spoken) {
@@ -344,7 +346,7 @@ export function TowerPicture({
   }
   // Low and close on no lane, unless a line that is on screen already says so:
   // a third warning, or the second of two merged into one line, says nothing.
-  const saidOff = new Set(lines.slice(0, SPOKEN_LINES).flatMap((l) => l.alert.flightIds));
+  const saidOff = new Set(lines.slice(0, SPOKEN_LINES).flatMap((l) => (l.alert.category === "weather-shift" ? [] : l.alert.flightIds)));
   const low = lowOffLane(state, onLane).filter((f) => !saidOff.has(f.id));
   const nothingHeard = lost.length > 0 && state.flights.length === 0 && (state.surface ?? []).length === 0 && (state.heard ?? []).length === 0;
   const tierOfRunway = (id: string) => [id, ...id.split("/")].map((k) => tiers.runways.get(k)).find(Boolean);

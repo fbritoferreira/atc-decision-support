@@ -83,7 +83,14 @@ export const runwayPictures = (state: Reads): Map<string, RunwayPicture> => {
       // A recorded picture: ingest already attributed each arrival to an end.
       for (const f of state.flights) {
         if (f.phase !== "final" || f.altitudeFt <= 0) continue;
-        const end = f.assignedRunway === ends[0] ? first : f.assignedRunway === ends[1] ? second : undefined;
+        // A script may give an arrival the strip ("15/33") and not an end. It
+        // is then on final to the end it has not reached: the distance is
+        // positive short of one threshold only.
+        const end =
+          f.assignedRunway === ends[0] ? first
+          : f.assignedRunway === ends[1] ? second
+          : f.assignedRunway === r.id ? [first, second].find((e) => alongTrackToThresholdNm(f.positionNm, e) > 0)
+          : undefined;
         if (!end) continue;
         const toThresholdNm = alongTrackToThresholdNm(f.positionNm, end);
         if (toThresholdNm <= 0 || toThresholdNm > FINAL_DRAWN_NM) continue;
