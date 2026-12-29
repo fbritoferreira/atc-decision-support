@@ -597,6 +597,12 @@ function Replay({ view }: { view: View }) {
             >
               By runway
             </button>}
+            {wantsRunway && !view.heights && (
+              // The address asks for the side view and this replay has none: say so, since the map view arriving in its place looks like the answer.
+              <span className="basis-full text-[var(--color-text-dim)]">
+                No by-runway view of this replay: its heights are stepped by the simulator, not taken from a record.
+              </span>
+            )}
             <Link to="/" className="text-[var(--color-text-dim)] underline underline-offset-4 hover:text-[var(--color-text)]">
               Back to the display
             </Link>
