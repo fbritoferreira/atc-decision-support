@@ -16,18 +16,33 @@ export type ScreenLayout = {
   plot: boolean;
   /** The rows of alerts over time under a replay. The play controls stay. */
   timeline: boolean;
+  /** On a scope screen: the column of flight strips, and the row of runways under the scope. */
+  strips: boolean;
+  gates: boolean;
   /** Widths, as a share of the screen. */
   sidePct: number;
   planPct: number;
+  stripsPct: number;
   /** Grey background for a tower in daylight; black otherwise. */
   day: boolean;
   /** The first-visit chooser has been answered. */
   seen: boolean;
 };
 
-export const DEFAULT_LAYOUT: ScreenLayout = { side: true, plan: true, plot: true, timeline: true, sidePct: 27, planPct: 30, day: false, seen: false };
+export const DEFAULT_LAYOUT: ScreenLayout = { side: true, plan: true, plot: true, timeline: true, strips: true, gates: true, sidePct: 27, planPct: 30, stripsPct: 30, day: false, seen: false };
 
-export const STARTING_LAYOUTS: { name: string; what: string; layout: Partial<ScreenLayout> }[] = [
+/** The lane screen draws runways from the side; a scope screen is the plan view with panels round it. */
+export type ScreenKind = "lanes" | "scope";
+type Starting = { name: string; what: string; layout: Partial<ScreenLayout> };
+
+export const SCOPE_LAYOUTS: Starting[] = [
+  { name: "Full position", what: "Scope, alerts, the runway row and the flight strips.", layout: { strips: true, gates: true, timeline: true, stripsPct: 30 } },
+  { name: "Scope and runways", what: "No strips: the scope takes their width.", layout: { strips: false, gates: true, timeline: true } },
+  { name: "Scope only", what: "The scope and its alerts. Nothing under or beside it.", layout: { strips: false, gates: false, timeline: false } },
+  { name: "Strips wide", what: "Strips take 45 percent, for a position worked from them.", layout: { strips: true, gates: true, timeline: true, stripsPct: 45 } },
+];
+
+export const STARTING_LAYOUTS: Starting[] = [
   { name: "Guided", what: "Everything, with the key to the marks beside the picture. For a first look.", layout: { side: true, plan: true, plot: true, timeline: true, sidePct: 27, planPct: 30 } },
   { name: "Tower wall", what: "Lanes and plan view only. The largest lettering.", layout: { side: false, plan: true, plot: false, timeline: false, planPct: 28 } },
   { name: "Lanes only", what: "One runway per row and the words under them. Nothing else.", layout: { side: false, plan: false, plot: false, timeline: false } },
@@ -53,7 +68,7 @@ export const readScreenLayout = (): ScreenLayout => {
 export const setScreenLayout = (patch: Partial<ScreenLayout>) => {
   const clamp = (v: number, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(hi, v)));
   const next = { ...readScreenLayout(), ...patch };
-  cached = { ...next, sidePct: clamp(next.sidePct, 15, 40), planPct: clamp(next.planPct, 15, 60) };
+  cached = { ...next, sidePct: clamp(next.sidePct, 15, 40), planPct: clamp(next.planPct, 15, 60), stripsPct: clamp(next.stripsPct, 15, 45) };
   try {
     localStorage.setItem(KEY, JSON.stringify(cached));
   } catch {

@@ -539,7 +539,7 @@ function Replay({ view }: { view: View }) {
 
   return (
     <div className="tower-display flex min-h-screen w-full flex-col bg-[var(--color-bg)] text-[var(--color-text)]">
-      <GuideStrip mode={view.mode} />
+      <GuideStrip mode={view.mode} screen={byRunway ? "lanes" : "scope"} />
 
       <main className={`relative flex flex-col lg:min-h-0 lg:flex-1 ${byRunway ? "lg:flex-row" : ""}`}>
         {/* On the lane screen a viewer may put this column away or drag it wider; "Layout" in the strip above brings it back. Below 1024 px it stacks and is always shown. */}
@@ -710,7 +710,7 @@ function Replay({ view }: { view: View }) {
             </div>
           </div>
           {/* The replay's state carries no observation of its own to print. */}
-          <RunwayGatePanel state={state} weather={false} />
+          {layout.gates && <RunwayGatePanel state={state} weather={false} />}
         </div>
         )}
       </main>
@@ -772,7 +772,7 @@ function Replay({ view }: { view: View }) {
 
         {/* Wide enough from 1024 px for both callsigns of a pair: at 220 px
             every proximity row read "JZA554 / RPA44…". */}
-        <div className={`grid grid-cols-[minmax(0,220px)_1fr] gap-x-3 lg:grid-cols-[minmax(0,300px)_1fr] ${byRunway && !layout.timeline ? "lg:hidden" : ""}`}>
+        <div className={`grid grid-cols-[minmax(0,220px)_1fr] gap-x-3 lg:grid-cols-[minmax(0,300px)_1fr] ${layout.timeline ? "" : "lg:hidden"}`}>
           <div className="pt-[22px]">
             {lanes.map((l) => (
               <div key={l.key} className="h-4 truncate text-[12px] leading-3 text-[var(--color-text-dim)]" title={l.label}>

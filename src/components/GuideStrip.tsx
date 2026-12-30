@@ -1,9 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { LayoutChooser } from "./ScreenLayout";
+import type { ScreenKind } from "#/lib/screen-layout";
 
 type Props = {
   /** What the picture below is made of, said plainly. */
   mode: "simulation" | "live" | "recorded";
+  /** Which sections the layout chooser offers: the lane screen's, or a scope screen's. */
+  screen: ScreenKind;
 };
 
 const MODE: Record<Props["mode"], { tag: string; text: string }> = {
@@ -27,7 +30,7 @@ const MODE: Record<Props["mode"], { tag: string; text: string }> = {
 // voices cannot be confused. It exists because the display, opened cold,
 // read as a real tower position: a sector name, a Zulu clock and traffic,
 // with nothing saying what it was or that it was not operational.
-export function GuideStrip({ mode }: Props) {
+export function GuideStrip({ mode, screen }: Props) {
   const m = MODE[mode];
   return (
     <div className="guide-strip flex flex-wrap items-baseline gap-x-5 gap-y-1 border-b border-[var(--color-line)] bg-[var(--color-bg)] px-4 py-2 text-[13px] leading-snug">
@@ -44,7 +47,7 @@ export function GuideStrip({ mode }: Props) {
         {m.text}
       </p>
       <nav aria-label="About this prototype" className="flex gap-4 sm:ml-auto">
-        <LayoutChooser />
+        <LayoutChooser screen={screen} />
         <Link to="/about">How it works</Link>
         <a href="https://www.fbritoferreira.com/research/atc-decision-support/">
           Write-up
