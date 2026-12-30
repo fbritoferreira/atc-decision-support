@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { LayoutChooser } from "./ScreenLayout";
 
 type Props = {
   /** What the picture below is made of, said plainly. */
@@ -43,6 +44,7 @@ export function GuideStrip({ mode }: Props) {
         {m.text}
       </p>
       <nav aria-label="About this prototype" className="flex gap-4 sm:ml-auto">
+        <LayoutChooser />
         <Link to="/about">How it works</Link>
         <a href="https://www.fbritoferreira.com/research/atc-decision-support/">
           Write-up

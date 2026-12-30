@@ -22,10 +22,10 @@ const CRITICAL_UNDER_FT = 200;
 const W = 420;
 const H = 140;
 const L = 34;
-const B = 32;
+const B = 40;
 const T = 10;
 const R = 8;
-const TYPE = 14;
+const TYPE = 16;
 
 /**
  * Every airborne pair the proximity rule looks at, placed by how far apart
@@ -118,7 +118,7 @@ export function SeparationPlot({ state }: { state: SimState }) {
                 // that breaks the line behind them.
                 const left = x(p.horizNm) - L > words.length * 9.8 + 12;
                 return (
-                  <text x={x(p.horizNm) + (left ? -8 : 8)} y={Math.max(T + 13, y(p.vertFt) - 6)} textAnchor={left ? "end" : "start"} fontSize={TYPE + 2} fontWeight="bold" fill={color} stroke="#000" strokeWidth="4" paintOrder="stroke">
+                  <text x={x(p.horizNm) + (left ? -8 : 8)} y={Math.max(T + 13, y(p.vertFt) - 6)} textAnchor={left ? "end" : "start"} fontSize={TYPE + 2} fontWeight="bold" fill={color} stroke="var(--color-bg)" strokeWidth="4" paintOrder="stroke">
                     {words}
                   </text>
                 );

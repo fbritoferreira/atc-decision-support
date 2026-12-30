@@ -141,7 +141,16 @@ const emergencyLabel = (squawk: string): string => {
 // scope used to colour each aircraft by its runway, which spent six hues on
 // information the data block already carries and left none to mean "look
 // here".
-const NEUTRAL: DatablockColor = { fill: "#000000", stroke: "#eceee9", text: "#eceee9" };
+/**
+ * Canvas cannot read a CSS variable, and the palette lives in styles.css so
+ * that night (black) and day (grey) are one switch. A colour written as
+ * var(--name) is looked up on the document each time it is painted.
+ * ponytail: one getComputedStyle per paint; cache per frame if a profile ever shows it.
+ */
+const paint = (c: string): string =>
+  c.startsWith("var(") ? getComputedStyle(document.documentElement).getPropertyValue(c.slice(4, -1)).trim() : c;
+
+const NEUTRAL: DatablockColor = { fill: "var(--color-bg)", stroke: "var(--color-text)", text: "var(--color-text)" };
 /**
  * The one alert colour scale. The alert card's text, the aircraft it names
  * (on the scope and in the strip rail) and the runway it is scoped to all
@@ -149,10 +158,10 @@ const NEUTRAL: DatablockColor = { fill: "#000000", stroke: "#eceee9", text: "#ec
  * visibly the same event.
  */
 export const TIER_COLOR: Record<AlertSeverity, string> = {
-  critical: "#ff453a",
-  warning: "#ffb340",
-  advisory: "#64d2ff",
-  info: "#a3a6a1",
+  critical: "var(--color-critical)",
+  warning: "var(--color-warning)",
+  advisory: "var(--color-advisory)",
+  info: "var(--color-info)",
 };
 export const TIER_TAG: Record<AlertSeverity, string> = {
   critical: "CRIT",
@@ -161,8 +170,8 @@ export const TIER_TAG: Record<AlertSeverity, string> = {
   info: "INFO",
 };
 const TIER_RANK: Record<AlertSeverity, number> = { info: 0, advisory: 1, warning: 2, critical: 3 };
-const SCOPE_LINE = "rgba(150, 153, 148, 0.4)";
-const SCOPE_TEXT = "rgba(170, 173, 168, 0.8)";
+const SCOPE_LINE = "var(--color-line)";
+const SCOPE_TEXT = "var(--color-text-dim)";
 
 /** Worst tier among the alerts naming each aircraft and each runway. */
 export const alertTiers = (alerts: Alert[]) => {
@@ -181,7 +190,7 @@ export const alertTiers = (alerts: Alert[]) => {
 
 const colorFor = (highlighted: boolean, tier: AlertSeverity | undefined): DatablockColor => {
   if (tier) return { fill: TIER_COLOR[tier], stroke: TIER_COLOR[tier], text: TIER_COLOR[tier] };
-  if (highlighted) return { fill: "#ffffff", stroke: "#ffffff", text: "#ffffff" };
+  if (highlighted) return { fill: "var(--color-text)", stroke: "var(--color-text)", text: "var(--color-text)" };
   return NEUTRAL;
 };
 
@@ -194,7 +203,7 @@ const splitRunwayId = (id: string): [string, string] => {
 };
 
 const drawBackground = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
-  ctx.fillStyle = "#000000";
+  ctx.fillStyle = paint("var(--color-bg)");
   ctx.fillRect(0, 0, w, h);
 };
 
@@ -241,9 +250,9 @@ const drawRangeRings = (
   labelBearingDeg = 90,
 ) => {
   const ringStep = ringStepFor(rangeNm);
-  ctx.strokeStyle = SCOPE_LINE;
-  ctx.fillStyle = SCOPE_TEXT;
-  ctx.font = "11px 'B612 Mono', monospace";
+  ctx.strokeStyle = paint(SCOPE_LINE);
+  ctx.fillStyle = paint(SCOPE_TEXT);
+  ctx.font = "14px 'B612 Mono', monospace";
 
   for (let r = ringStep; r <= rangeNm + 0.001; r += ringStep) {
     const px = r * pxPerNm;
@@ -272,15 +281,15 @@ const drawCompassRose = (
   w: number,
   h: number,
 ) => {
-  ctx.fillStyle = SCOPE_TEXT;
-  ctx.font = "12px 'B612 Mono', monospace";
+  ctx.fillStyle = paint(SCOPE_TEXT);
+  ctx.font = "14px 'B612 Mono', monospace";
   ctx.textAlign = "center";
   ctx.fillText("N", cx, 14);
   ctx.fillText("S", cx, h - 4);
   ctx.fillText("E", w - 10, cy + 4);
   ctx.fillText("W", 12, cy + 4);
 
-  ctx.strokeStyle = SCOPE_LINE;
+  ctx.strokeStyle = paint(SCOPE_LINE);
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(cx - 4, 0);
@@ -314,15 +323,15 @@ const drawGround = (ctx: CanvasRenderingContext2D, cx: number, cy: number, pxPer
   ctx.lineJoin = "round";
   ctx.beginPath();
   for (const p of map.apron) tracePath(ctx, cx, cy, pxPerNm, p);
-  ctx.fillStyle = "#1b1d1f";
+  ctx.fillStyle = paint("var(--color-ground)");
   ctx.fill();
   ctx.beginPath();
   for (const p of map.terminal) tracePath(ctx, cx, cy, pxPerNm, p);
-  ctx.fillStyle = "#3b3e41";
+  ctx.fillStyle = paint("var(--color-ground-strong)");
   ctx.fill();
   ctx.beginPath();
   for (const p of map.taxiway) tracePath(ctx, cx, cy, pxPerNm, p);
-  ctx.strokeStyle = "rgba(150, 153, 148, 0.75)";
+  ctx.strokeStyle = paint("var(--color-text-dim)");
   ctx.lineWidth = Math.max(0.8, Math.min(3, pxPerNm * 0.012));
   ctx.stroke();
   ctx.restore();
@@ -373,17 +382,17 @@ const drawRunway = (
   ctx.save();
   ctx.translate(cx + ox, cy + oy);
   ctx.rotate(headingRad);
-  ctx.fillStyle = "#000000";
+  ctx.fillStyle = paint("var(--color-bg)");
   ctx.fillRect(-halfLen, -width / 2, halfLen * 2, width);
-  ctx.strokeStyle = tier ? TIER_COLOR[tier] : "rgba(170, 173, 168, 0.9)";
+  ctx.strokeStyle = paint(tier ? TIER_COLOR[tier] : "var(--color-text-dim)");
   ctx.lineWidth = tier ? 2.5 : 1.2;
   ctx.strokeRect(-halfLen, -width / 2, halfLen * 2, width);
   ctx.restore();
 
   const [aEnd, bEnd] = splitRunwayId(rwy.id);
   const labelOffset = 14;
-  ctx.font = "bold 11px 'B612 Mono', monospace";
-  ctx.fillStyle = tier ? TIER_COLOR[tier] : SCOPE_TEXT;
+  ctx.font = "bold 14px 'B612 Mono', monospace";
+  ctx.fillStyle = paint(tier ? TIER_COLOR[tier] : SCOPE_TEXT);
   ctx.textAlign = "center";
 
   // Parallel runways end within a few pixels of each other at tower range,
@@ -586,7 +595,7 @@ const drawTrail = (
     const age = (len - 1 - i) / len;
     const alpha = Math.max(0.04, (1 - age) * 0.45);
     const size = Math.max(1, 2.5 * (1 - age));
-    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    ctx.fillStyle = paint(`rgba(${r}, ${g}, ${b}, ${alpha})`);
     ctx.beginPath();
     ctx.arc(px, py, size, 0, Math.PI * 2);
     ctx.fill();
@@ -617,15 +626,15 @@ const computeLayout = (
   const py = cy + y * pxPerNm;
   const emergency = isEmergency(f.squawk);
   const color = emergency
-    ? { fill: "rgba(239, 68, 68, 0.25)", stroke: "#ef4444", text: "#fecaca" }
+    ? { fill: "var(--color-critical)", stroke: "var(--color-critical)", text: "var(--color-critical-ink)" }
     : colorFor(highlighted, tier);
   const line1 = f.callsign;
   const altFl = String(Math.round(f.altitudeFt / 100)).padStart(3, "0");
   const spd = String(Math.round(f.speedKts)).padStart(3, "0");
   const line2 = callsignOnly ? "" : `${f.aircraft} ${altFl} ${spd}`;
-  ctx.font = "bold 14px 'B612 Mono', monospace";
+  ctx.font = "bold 18px 'B612 Mono', monospace";
   const w1 = ctx.measureText(line1).width;
-  ctx.font = "13px 'B612 Mono', monospace";
+  ctx.font = "16px 'B612 Mono', monospace";
   const w2 = ctx.measureText(line2).width;
   const blockW = Math.max(w1, w2) + 8;
   return {
@@ -640,7 +649,7 @@ const computeLayout = (
     line1,
     line2,
     blockW,
-    blockH: callsignOnly ? 19 : 34,
+    blockH: callsignOnly ? 24 : 42,
   };
 };
 
@@ -660,7 +669,7 @@ const drawClampedIndicator = (
   named?: { words: string; color: string; taken: { x: number; y: number; w: number; h: number }[] },
 ): { x: number; y: number; w: number; h: number } | undefined => {
   const size = named ? 1.8 : 1;
-  ctx.fillStyle = named?.color ?? "rgba(170, 173, 168, 0.6)";
+  ctx.fillStyle = paint(named?.color ?? "var(--color-text-dim)");
   const rad = Math.atan2(py - cy, px - cx);
   ctx.beginPath();
   ctx.moveTo(px, py);
@@ -671,7 +680,7 @@ const drawClampedIndicator = (
   if (!named) return undefined;
   // Written inward from the rim, so it is inside the picture on every bearing.
   ctx.save();
-  ctx.font = "bold 13px 'B612 Mono', monospace";
+  ctx.font = "bold 16px 'B612 Mono', monospace";
   ctx.textAlign = Math.cos(rad) > 0.3 ? "right" : Math.cos(rad) < -0.3 ? "left" : "center";
   ctx.textBaseline = "middle";
   const tw = ctx.measureText(named.words).width;
@@ -692,7 +701,7 @@ const drawClampedIndicator = (
     if (!named.taken.some((t) => box.x < t.x + t.w && t.x < box.x + box.w && box.y < t.y + t.h && t.y < box.y + box.h)) break;
   }
   ctx.lineWidth = 4;
-  ctx.strokeStyle = "#000";
+  ctx.strokeStyle = paint("var(--color-bg)");
   ctx.strokeText(named.words, tx, ty);
   ctx.fillText(named.words, tx, ty);
   ctx.restore();
@@ -707,12 +716,12 @@ const drawPlaneSymbol = (
 ) => {
   const { px, py, color, highlighted, emergency, flight } = layout;
   ctx.lineWidth = 1;
-  ctx.fillStyle = color.stroke;
-  ctx.strokeStyle = color.stroke;
+  ctx.fillStyle = paint(color.stroke);
+  ctx.strokeStyle = paint(color.stroke);
 
   if (emergency) {
     ctx.save();
-    ctx.strokeStyle = flashOn ? "#ef4444" : "rgba(239, 68, 68, 0.35)";
+    ctx.strokeStyle = paint(flashOn ? "var(--color-critical)" : "rgba(239, 68, 68, 0.35)");
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(px, py, flashOn ? 16 : 12, 0, Math.PI * 2);
@@ -721,7 +730,7 @@ const drawPlaneSymbol = (
     ctx.fillRect(px - 5, py - 5, 10, 10);
   } else {
     // Hollow for ordinary traffic, solid while an alert names the aircraft.
-    ctx.fillStyle = layout.tier ? color.stroke : "#000000";
+    ctx.fillStyle = paint(layout.tier ? color.stroke : "var(--color-bg)");
     ctx.lineWidth = 1.5;
     ctx.fillRect(px - 4.5, py - 4.5, 9, 9);
     ctx.strokeRect(px - 4.5, py - 4.5, 9, 9);
@@ -736,11 +745,7 @@ const drawPlaneSymbol = (
   ctx.stroke();
 };
 
-const drawDatablock = (
-  ctx: CanvasRenderingContext2D,
-  layout: Placed,
-  flashOn: boolean,
-) => {
+const drawDatablock = (ctx: CanvasRenderingContext2D, layout: Placed) => {
   const { px, py, blockX, blockY, blockW, blockH, color, highlighted, emergency, line1, line2, flight } = layout;
 
   const blockMidY = blockY + blockH / 2;
@@ -751,7 +756,7 @@ const drawDatablock = (
   const leaderEndX = isRight ? blockX : blockX + blockW;
   const leaderEndY = isAbove ? blockY + blockH : blockY;
 
-  ctx.strokeStyle = color.stroke;
+  ctx.strokeStyle = paint(color.stroke);
   ctx.globalAlpha = 0.7;
   ctx.lineWidth = highlighted ? 1.4 : 0.8;
   ctx.beginPath();
@@ -763,22 +768,23 @@ const drawDatablock = (
   // No box: two lines of text on black, as a tower display sets a data
   // block. A patch of black behind them keeps a ring or a rain cell from
   // running through the characters.
-  ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+  ctx.fillStyle = paint("var(--color-bg)");
   ctx.fillRect(blockX, blockY, blockW, blockH);
-  ctx.fillStyle = color.text;
-  ctx.font = "bold 14px 'B612 Mono', monospace";
-  ctx.fillText(line1, blockX + 4, blockY + 14);
-  ctx.font = "13px 'B612 Mono', monospace";
-  ctx.fillText(line2, blockX + 4, blockY + 29);
+  ctx.fillStyle = paint(color.text);
+  ctx.font = "bold 18px 'B612 Mono', monospace";
+  ctx.fillText(line1, blockX + 4, blockY + 18);
+  ctx.font = "16px 'B612 Mono', monospace";
+  ctx.fillText(line2, blockX + 4, blockY + 36);
   if (layout.tier && !emergency && line2) {
-    ctx.font = "bold 11px 'B612 Mono', monospace";
+    ctx.font = "bold 14px 'B612 Mono', monospace";
     ctx.fillText(TIER_TAG[layout.tier], blockX + 4, blockY - 3);
   }
 
   if (emergency) {
     const label = emergencyLabel(flight.squawk);
-    ctx.font = "bold 11px 'B612 Mono', monospace";
-    ctx.fillStyle = flashOn ? "#ef4444" : "rgba(239, 68, 68, 0.55)";
+    ctx.font = "bold 14px 'B612 Mono', monospace";
+    // Steady: text shall not flash on and off (FAA-HF-STD-010A 4.9). The ring beside it flashes.
+    ctx.fillStyle = paint("var(--color-critical)");
     ctx.fillText(`⚠ ${label} ${flight.squawk}`, blockX + 4, blockY - 4);
   }
 };
@@ -797,7 +803,7 @@ const drawWeatherLayer = (
   const headLen = 9;
   const tailX = cx + Math.cos(fromRad) * lineLen;
   const tailY = cy + Math.sin(fromRad) * lineLen;
-  ctx.strokeStyle = "rgba(236, 238, 233, 0.75)";
+  ctx.strokeStyle = paint("var(--color-text)");
   ctx.shadowColor = "rgba(0, 0, 0, 0)";
   ctx.shadowBlur = 6;
   ctx.lineWidth = 1.4;
@@ -809,7 +815,7 @@ const drawWeatherLayer = (
   const arrowRad = fromRad + Math.PI;
   const headBaseX = cx + Math.cos(arrowRad) * (lineLen * 0.18);
   const headBaseY = cy + Math.sin(arrowRad) * (lineLen * 0.18);
-  ctx.fillStyle = "rgba(236, 238, 233, 0.9)";
+  ctx.fillStyle = paint("var(--color-text)");
   ctx.beginPath();
   ctx.moveTo(cx, cy);
   ctx.lineTo(
@@ -824,8 +830,8 @@ const drawWeatherLayer = (
   ctx.fill();
   ctx.shadowBlur = 0;
 
-  ctx.font = "bold 10px 'B612 Mono', monospace";
-  ctx.fillStyle = "rgba(236, 238, 233, 0.95)";
+  ctx.font = "bold 14px 'B612 Mono', monospace";
+  ctx.fillStyle = paint("var(--color-text)");
   const labelX = tailX + Math.cos(fromRad) * 12;
   const labelY = tailY + Math.sin(fromRad) * 12 + 3;
   // Marked T because it is true-referenced and sits beside magnetic runway
@@ -929,7 +935,7 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, clearL
 
   useEffect(() => {
     if (!hasEmergency) return;
-    const id = setInterval(() => setFlashOn((v) => !v), 500);
+    const id = setInterval(() => setFlashOn((v) => !v), 250); // 2 Hz, half on: inside the 2 to 5 Hz of FAA HF-STD-001B 5.6.6.11.3
     return () => clearInterval(id);
   }, [hasEmergency]);
 
@@ -1016,15 +1022,15 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, clearL
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(Math.PI / 4);
-        ctx.fillStyle = tier ? ink : "#000";
-        ctx.strokeStyle = ink;
+        ctx.fillStyle = paint(tier ? ink : "var(--color-bg)");
+        ctx.strokeStyle = paint(ink);
         ctx.lineWidth = 1.5;
         ctx.fillRect(-4, -4, 8, 8);
         ctx.strokeRect(-4, -4, 8, 8);
         ctx.restore();
         if (rangeNm <= 5) {
-          ctx.font = "bold 13px 'B612 Mono', monospace";
-          ctx.fillStyle = ink;
+          ctx.font = "bold 16px 'B612 Mono', monospace";
+          ctx.fillStyle = paint(ink);
           ctx.textAlign = "left";
           // Two aircraft a few hundred feet apart would be written over each other: the later one drops a line.
           const text = `${c.callsign} ${Math.round(c.speedKts)}`;
@@ -1035,9 +1041,9 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, clearL
           // On black of its own: at LaGuardia a callsign on runway 13 ended at
           // the range number and the two read as "RPA4736 492", and one moved
           // down a line lay along the red runway and could not be read.
-          ctx.fillStyle = "#000";
+          ctx.fillStyle = paint("var(--color-bg)");
           ctx.fillRect(x + 8, ty - 11, w + 14, 14); // a character past the text, so a number just after it goes too
-          ctx.fillStyle = ink;
+          ctx.fillStyle = paint(ink);
           ctx.fillText(text, x + 10, ty);
         }
         });
@@ -1084,7 +1090,7 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, clearL
         const ink = TIER_COLOR[a.severity];
         const ends = [p, q].map(end);
         ctx.save();
-        ctx.strokeStyle = ink;
+        ctx.strokeStyle = paint(ink);
         ctx.lineWidth = 1.5;
         ctx.setLineDash([5, 4]);
         [p, q].forEach((f, i) => {
@@ -1156,7 +1162,7 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, clearL
       drawPlaneSymbol(ctx, p, flashOn);
     }
     for (const p of placed) {
-      drawDatablock(ctx, p, flashOn);
+      drawDatablock(ctx, p);
       hits.push({
         id: p.flight.id,
         px: p.px,
@@ -1172,7 +1178,7 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, clearL
     // After the callsigns, so none of them covers the projection's numbers.
     for (const pw of projectionWords) {
       ctx.save();
-      ctx.font = "bold 12px 'B612 Mono', monospace";
+      ctx.font = "bold 14px 'B612 Mono', monospace";
       const tw = ctx.measureText(pw.words).width;
       // Kept inside the canvas (the pair is often near its edge) and off the
       // callsigns and marks: of a grid of places around the closest point,
@@ -1195,9 +1201,9 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, clearL
             (b.px < x - 8 || b.px > x + tw + 8 || b.py < y - 17 || b.py > y + 10),
         );
       const { x: tx, y: ty } = tries.find(clear) ?? tries[0];
-      ctx.fillStyle = "#000";
+      ctx.fillStyle = paint("var(--color-bg)");
       ctx.fillRect(tx - 2, ty - 11, tw + 4, 15);
-      ctx.fillStyle = pw.ink;
+      ctx.fillStyle = paint(pw.ink);
       ctx.textAlign = "left";
       ctx.fillText(pw.words, tx, ty);
       ctx.restore();
@@ -1208,20 +1214,20 @@ export function RadarMap({ state, highlightedIds, fitKey, clearRight = 0, clearL
       const gx = cx + g.x * pxPerNm;
       const gy = cy + g.y * pxPerNm;
       ctx.save();
-      ctx.strokeStyle = NEUTRAL.stroke;
+      ctx.strokeStyle = paint(NEUTRAL.stroke);
       ctx.globalAlpha = 0.7;
       ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 3]);
       ctx.strokeRect(gx - 6, gy - 6, 12, 12);
       ctx.setLineDash([]);
-      ctx.font = "12px 'B612 Mono', monospace";
+      ctx.font = "14px 'B612 Mono', monospace";
       ctx.textAlign = "left";
       const words = `${g.callsign} not heard ${g.agoS} s`;
       // Backed in black: the last position is often on the airfield, over the runways' own lines.
       ctx.globalAlpha = 1;
-      ctx.fillStyle = "#000";
+      ctx.fillStyle = paint("var(--color-bg)");
       ctx.fillRect(gx + 9, gy - 8, ctx.measureText(words).width + 4, 16);
-      ctx.fillStyle = NEUTRAL.stroke;
+      ctx.fillStyle = paint(NEUTRAL.stroke);
       ctx.globalAlpha = 0.7;
       ctx.fillText(words, gx + 11, gy + 4);
       ctx.restore();

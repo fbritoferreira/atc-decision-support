@@ -218,7 +218,7 @@ function LiveDashboard({ icao }: { icao: string }) {
       {/* Drawn as old, and said so across the scope: the cards below it tell a
           controller what to do, from wherever the aircraft were. */}
       {old && (
-        <p role="status" className="pointer-events-none m-0 bg-black px-4 py-2 text-center text-lg font-bold lg:absolute lg:inset-x-0 lg:top-1/3 lg:z-20 lg:text-2xl">
+        <p role="status" className="pointer-events-none m-0 bg-[var(--color-bg)] px-4 py-2 text-center text-lg font-bold lg:absolute lg:inset-x-0 lg:top-1/3 lg:z-20 lg:text-2xl">
           {oldWords}
         </p>
       )}

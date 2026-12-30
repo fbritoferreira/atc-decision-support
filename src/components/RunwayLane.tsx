@@ -76,7 +76,7 @@ export function RunwayLane({
   // By the lane's height, and by its width: two lanes on a phone are each
   // tall and 374 px wide, and callsigns sized by height alone were 27 px
   // there, wider together than the lane.
-  const fs = Math.max(14, Math.min(28, H / 9, W / 30));
+  const fs = Math.max(14, Math.min(28, H / 6, W / 30));
   // Everything written under the runway line grows with the callsigns once a
   // lane is tall enough to give them more than 22 px: read from across a
   // tower cab, the wind and the next arrival are measurements, not captions.
@@ -128,8 +128,8 @@ export function RunwayLane({
   const crossingLabel = (c: Crossing, short: boolean) => {
     const at = x(c.alongNm);
     const name = crossingName(c, short);
-    const own = half(name.length, 12 * k);
-    const crowds = (o: Crossing) => o !== c && Math.abs(x(o.alongNm) - at) < half(crossingName(o, short).length, 12 * k) + own + sideGap;
+    const own = half(name.length, 16 * k);
+    const crowds = (o: Crossing) => o !== c && Math.abs(x(o.alongNm) - at) < half(crossingName(o, short).length, 16 * k) + own + sideGap;
     const left = profile.crossings.some((o) => crowds(o) && o.alongNm < c.alongNm);
     const right = profile.crossings.some((o) => crowds(o) && o.alongNm > c.alongNm);
     const clear0 = x(0) + half(ends[0].length, 24 * k);
@@ -172,7 +172,7 @@ export function RunwayLane({
       {!flat && [1000, 2000].map((ft) => (
         <g key={ft}>
           <line x1={PAD} x2={W - PAD} y1={y(ft)} y2={y(ft)} stroke={faint} strokeDasharray="1 7" />
-          <text x={PAD - 8} y={y(ft) + 4} textAnchor="end" fontSize={12 * k} fill={dim}>{ft / 1000}k</text>
+          <text x={PAD - 8} y={y(ft) + 4} textAnchor="end" fontSize={16 * k} fill={dim}>{ft / 1000}k</text>
         </g>
       ))}
       {/* Three-degree paths to each threshold. */}
@@ -186,7 +186,7 @@ export function RunwayLane({
         <line key={at} x1={x(at)} x2={x(at)} y1={BASE} y2={BASE + (Math.round(Math.abs(at < 0 ? at : at - lengthNm)) % 2 ? 4 : 7)} stroke={faint} />
       ))}
       {!flat && [2, 4, 6].flatMap((nm) => [[-nm, nm], [lengthNm + nm, nm]]).map(([at, nm]) => (
-        <text key={at} x={x(at)} y={BASE + 20 * k} textAnchor="middle" fontSize={12 * k} fill={dim}>{nm}</text>
+        <text key={at} x={x(at)} y={BASE + 20 * k} textAnchor="middle" fontSize={16 * k} fill={dim}>{nm}</text>
       ))}
       {/* Required spacing behind each arrival. */}
       {bands.map((b) => (
@@ -199,7 +199,7 @@ export function RunwayLane({
         <g key={c.otherId}>
           <line x1={x(c.alongNm)} x2={x(c.alongNm)} y1={BASE - 11} y2={BASE + 11} stroke={ink} strokeWidth={2} />
           {/* Beside the tick, on the side away from an end's name, where the crossing is close to that end. */}
-          <text x={crossingLabels[i].x} y={BASE + 24 * k} textAnchor={crossingLabels[i].anchor} fontSize={12 * k} fill={dim}>
+          <text x={crossingLabels[i].x} y={BASE + 24 * k} textAnchor={crossingLabels[i].anchor} fontSize={16 * k} fill={dim}>
             {crossingLabels[i].name}
           </text>
         </g>
@@ -228,7 +228,7 @@ export function RunwayLane({
                   <path d={`M ${mid + d * (half + 8)} ${BASE + 32 * k} L ${mid + d * half} ${BASE + 32 * k - 5} L ${mid + d * half} ${BASE + 32 * k + 5} Z`} fill={dim} />
                 </>
               )}
-              <text x={flat ? PAD : mid} y={flat ? BASE + 30 : BASE + 54 * k} textAnchor={flat ? "start" : "middle"} fontSize={flat ? 13 : 14 * k} fill={dim}>
+              <text x={flat ? PAD : mid} y={flat ? BASE + 30 : BASE + 54 * k} textAnchor={flat ? "start" : "middle"} fontSize={flat ? 13 : 16 * k} fill={dim}>
                 wind {blows ? (d === 1 ? "→ " : "← ") : ""}
                 {Math.round(Math.abs(alongKts))} kt along, {Math.round(crossKts)} across
                 {crossGustKts === undefined || Math.round(crossGustKts) <= Math.round(crossKts) ? "" : `, gusting ${Math.round(crossGustKts)}`}
@@ -263,7 +263,7 @@ export function RunwayLane({
         if (fit === 0) {
           // Smaller where even that would touch the end's name: 8 letters of room on a phone, 9 wanted.
           const count = `${names.length} inbound`;
-          const size = Math.max(10, Math.min(14 * k, (x0 - PAD - 36 * k) / (count.length * CHAR_EM)));
+          const size = Math.max(10, Math.min(16 * k, (x0 - PAD - 36 * k) / (count.length * CHAR_EM)));
           return (
             <text key={end} x={end === 0 ? PAD : W - PAD} y={BASE + 38 * k} textAnchor={end === 0 ? "start" : "end"} fontSize={size} fill={order.some((f) => loud(tiers.get(f.id))) ? loud(tiers.get(order[0].id)) : dim}>
               {count}
@@ -271,7 +271,7 @@ export function RunwayLane({
           );
         }
         return (
-          <text key={end} x={end === 0 ? PAD : W - PAD} y={BASE + 38 * k} textAnchor={end === 0 ? "start" : "end"} fontSize={14 * k} fill={dim}>
+          <text key={end} x={end === 0 ? PAD : W - PAD} y={BASE + 38 * k} textAnchor={end === 0 ? "start" : "end"} fontSize={16 * k} fill={dim}>
             then{" "}
             {order.slice(0, fit).map((f, i) => (
               <tspan key={f.id} fill={loud(tiers.get(f.id)) ?? dim} fontWeight={loud(tiers.get(f.id)) ? "bold" : undefined}>
@@ -306,7 +306,7 @@ export function RunwayLane({
           const a = x(g.fromNm);
           const b = x(g.toNm);
           const words = g.past ? `closing ${g.closingKts} kt` : `${g.feet.toLocaleString("en-US")} ft apart${g.closingKts === undefined ? "" : `, closing ${g.closingKts} kt${g.seconds === undefined ? "" : `, ${g.seconds} s`}`}`;
-          const gs = Math.max(14, fs * 0.8);
+          const gs = Math.max(16, fs * 0.8);
           const w = words.length * gs * CHAR_EM;
           const mid = Math.max(PAD + w / 2, Math.min(W - PAD - w / 2, (a + b) / 2));
           placed.push({ x: mid, y: BASE - 26, w });
@@ -325,7 +325,7 @@ export function RunwayLane({
         // lifted clear of an arrival's mark, stood between it and its callsign.
         const crossingNotes = () => profile.crossings.flatMap((c) =>
           c.traffic.map((t) => {
-            const cs = Math.max(13, fs * 0.8);
+            const cs = Math.max(16, fs * 0.8);
             // Past its time it is named with no figure: its distance is the snapshot's, and it has had time to cover it.
             const words = `${t.callsign} on ${c.otherId}${t.past ? "" : `, ${t.seconds === undefined ? `${t.feet.toLocaleString("en-US")} ft away` : `${t.seconds} s`}`}`;
             const w = words.length * cs * CHAR_EM;
@@ -358,7 +358,7 @@ export function RunwayLane({
             const color = loud(tiers.get(t.id)) ?? ink;
             return (
               <g key={`x-${c.otherId}-${t.id}`} onMouseEnter={() => onHover?.(t.id)} onMouseLeave={() => onHover?.(null)}>
-                <path d={`M ${cx} ${BASE - 9} L ${cx + 7} ${BASE} L ${cx} ${BASE + 9} L ${cx - 7} ${BASE} Z`} fill="#000" stroke={color} strokeWidth={2} />
+                <path d={`M ${cx} ${BASE - 9} L ${cx + 7} ${BASE} L ${cx} ${BASE + 9} L ${cx - 7} ${BASE} Z`} fill="var(--color-bg)" stroke={color} strokeWidth={2} />
                 <text x={lx} y={ly} textAnchor="middle" fontSize={cs} fill={color} {...RIM}>{words}</text>
               </g>
             );
@@ -457,9 +457,9 @@ export function RunwayLane({
                   {/* Stopped is a square; moving is pointed the way it goes. Ringed in black so a
                       coloured mark stays apart from a runway bar of the same colour. */}
                   {m.speedKts >= 3 && !m.across && !m.wayUnknown ? (
-                    <path d={`M ${cx - m.direction * 8} ${BASE - 9} L ${cx + m.direction * 2} ${BASE - 9} L ${cx + m.direction * 11} ${BASE} L ${cx + m.direction * 2} ${BASE + 9} L ${cx - m.direction * 8} ${BASE + 9} Z`} fill={color} stroke="#000" strokeWidth={2} />
+                    <path d={`M ${cx - m.direction * 8} ${BASE - 9} L ${cx + m.direction * 2} ${BASE - 9} L ${cx + m.direction * 11} ${BASE} L ${cx + m.direction * 2} ${BASE + 9} L ${cx - m.direction * 8} ${BASE + 9} Z`} fill={color} stroke="var(--color-bg)" strokeWidth={2} />
                   ) : (
-                    <rect x={cx - 8} y={BASE - 9} width={16} height={18} fill={color} stroke="#000" strokeWidth={2} />
+                    <rect x={cx - 8} y={BASE - 9} width={16} height={18} fill={color} stroke="var(--color-bg)" strokeWidth={2} />
                   )}
                 </>
               ) : m.across || m.wayUnknown ? (
