@@ -7,7 +7,7 @@ import { alertTiers, RadarMap, TIER_COLOR } from "./RadarMap";
 import { RunwayLane } from "./RunwayLane";
 import { SeparationPlot } from "./SeparationPlot";
 import { ResizeHandle } from "./ScreenLayout";
-import { useScreenLayout } from "#/lib/screen-layout";
+import { type ScreenLayout, useScreenLayout } from "#/lib/screen-layout";
 
 /** How long a mark that has stopped being heard stays drawn, as an outline, where it last was. */
 const LOST_SHOWN_S = 15;
@@ -217,8 +217,11 @@ export function TowerPicture({
   nowS,
   ageS,
   keyBeside,
+  fixed,
 }: {
   state: SimState;
+  /** Layout fields held whatever this browser has saved: the study shows every participant one screen. */
+  fixed?: Partial<ScreenLayout>;
   /** The picture's clock in seconds: wall time live, replay time in a replay. */
   nowS: number;
   /**
@@ -318,7 +321,7 @@ export function TowerPicture({
   // The plan view colours a runway from the same alerts the lanes do.
   const shown = heeded.length < state.alerts.length ? { ...state, alerts: heeded } : state;
   const [pointed, setPointed] = useState<string | null>(null);
-  const layout = useScreenLayout();
+  const layout = { ...useScreenLayout(), ...fixed };
   const [keyOpen, setKeyOpen] = useState(false);
   // Forecasts and advisories stay in the drawing's colours or out of it.
   const spoken = heeded

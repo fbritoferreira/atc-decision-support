@@ -16,7 +16,8 @@ import { AIRPORTS } from "#/sim/airports";
 import { ALL_RECORDINGS, ORDINARY_RECORDINGS, RECORDED_REPLAYS, type RecordedReplay } from "#/sim/recorded-replays";
 import { radioPicture, REPLAY_TRACKS, type ReplayEvent, trackedState, trackSpan } from "#/sim/replay-tracks";
 import type { RunwayEnds } from "#/sim/runway-ends-data";
-import type { Alert, AlertSeverity, SimState, TrailPoint } from "#/sim/types";
+import type { Alert, AlertSeverity, SimState } from "#/sim/types";
+import { type RecordedFile, recordedFrames, trailsAt } from "#/lib/recorded-frames";
 import { seo } from "#/lib/seo";
 
 export const Route = createFileRoute("/replay/$id")({
@@ -57,7 +58,6 @@ const placeOf = (s: Scenario) => s.incident?.location.replace(/ \(.*/, "") ?? s.
 
 const STEP_S = 5;
 const MAX_FRAMES = 96; // eight minutes
-const TRAIL_FRAMES = 12;
 const ALERTS_WIDTH = 400;
 /** The replay's own card, top left over the map display. */
 const CARD_WIDTH = 440;
@@ -147,18 +147,6 @@ type View = {
   startFrame: number;
   radar: { center?: { lat: number; lon: number }; mapIcao?: string; runwayEnds?: Record<string, RunwayEnds>; archivedRadar?: { url: string; halfNm: number; label: string }; recorded?: boolean; openRangeNm?: number };
   post?: string;
-};
-
-/** The trail each aircraft has flown over the last minute of frames. */
-const trailsAt = (frames: { flights: SimState["flights"] }[], i: number) => {
-  const trails: Record<string, TrailPoint[]> = {};
-  for (const f of frames[i].flights) {
-    trails[f.id] = frames
-      .slice(Math.max(0, i - TRAIL_FRAMES), i + 1)
-      .flatMap((fr) => fr.flights.filter((g) => g.id === f.id))
-      .map((g) => ({ x: g.positionNm.x, y: g.positionNm.y, alt: g.altitudeFt, track: g.headingDeg }));
-  }
-  return trails;
 };
 
 /** One lane per alert followed across the frames. */
@@ -308,36 +296,11 @@ const buildReplay = (scenario: Scenario): View => {
 };
 
 /** What `scripts/replay-archive.mjs --screen` writes. */
-type RecordedFile = {
-  step: number;
-  base: Omit<SimState, "flights" | "alerts" | "trails">;
-  /** `silent` names the aircraft in a frame that the recording does not hear again: see scripts/replay-archive.mjs. */
-  frames: { flights: SimState["flights"]; alerts: Alert[]; surface?: SimState["surface"]; silent?: string[]; heard?: string[] }[];
-};
-
 const MAX_LANES = 8;
 
 /** Turns a recorded file into the same view. The frames are drawn as written. */
 const buildRecorded = (rec: RecordedReplay, recorded: RecordedFile): View => {
-  // An aircraft past the end of its recorded track is not drawn flying on.
-  const file: RecordedFile = {
-    ...recorded,
-    frames: recorded.frames.map((fr) =>
-      fr.silent
-        ? { ...fr, flights: fr.flights.filter((f) => !fr.silent?.includes(f.id)), surface: fr.surface?.filter((c) => !fr.silent?.includes(c.id)) }
-        : fr,
-    ),
-  };
-  const frames: SimState[] = file.frames.map((fr, i) => ({
-    ...file.base,
-    flights: fr.flights,
-    alerts: fr.alerts,
-    surface: fr.surface,
-    // A file written before the builder recorded it has no list, and the screen then falls back to what is drawn.
-    heard: fr.heard && [...fr.flights.map((f) => f.id), ...(fr.surface ?? []).map((c) => c.id), ...fr.heard],
-    trails: trailsAt(file.frames, i),
-    speed: 0,
-  }));
+  const frames = recordedFrames(recorded);
   const last = frames.length - 1;
   const callsign = new Map(
     frames.flatMap((fr) => [...fr.flights, ...(fr.surface ?? [])].map((f) => [f.id, f.callsign] as const)),
@@ -365,7 +328,7 @@ const buildRecorded = (rec: RecordedReplay, recorded: RecordedFile): View => {
     moreLanes: lanes.length - shown.length,
     marks: marksOf(shown, last),
     last,
-    startFrame: -Math.round(rec.zeroS / file.step),
+    startFrame: -Math.round(rec.zeroS / recorded.step),
     radar: { center: AIRPORTS[rec.icao]?.arp, mapIcao: rec.icao, recorded: true,
       archivedRadar: rec.radarAt === undefined ? undefined : {
         url: `/replays/${rec.id.replace("recorded-", "")}-radar.png`,
