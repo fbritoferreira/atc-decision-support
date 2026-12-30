@@ -258,6 +258,7 @@ selfhost/server.mjs          serves the site and the proxies in one container
 scripts/fp-analysis.mjs      false-positive sampling harness
 scripts/baseline-compare.mjs monolith vs detector population
 scripts/check-contrast.mjs   luminance contrast of every screen colour, night and day
+scripts/check-study.mjs      the screen test's clip labels against the recordings
 ```
 
 ## Data sources

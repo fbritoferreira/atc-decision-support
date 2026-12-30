@@ -15,6 +15,8 @@ import { Route as SquawksRouteImport } from './routes/squawks'
 import { Route as LiveIndexRouteImport } from './routes/live.index'
 import { Route as LiveAirportRouteImport } from './routes/live.$airport'
 import { Route as ReplayIdRouteImport } from './routes/replay.$id'
+import { Route as StudyIndexRouteImport } from './routes/study.index'
+import { Route as StudyResultsRouteImport } from './routes/study.results'
 import { Route as TowerAirportRouteImport } from './routes/tower.$airport'
 
 const IndexRoute = IndexRouteImport.update({
@@ -47,6 +49,16 @@ const ReplayIdRoute = ReplayIdRouteImport.update({
   path: '/replay/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StudyIndexRoute = StudyIndexRouteImport.update({
+  id: '/study/',
+  path: '/study/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StudyResultsRoute = StudyResultsRouteImport.update({
+  id: '/study/results',
+  path: '/study/results',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TowerAirportRoute = TowerAirportRouteImport.update({
   id: '/tower/$airport',
   path: '/tower/$airport',
@@ -59,8 +71,10 @@ export interface FileRoutesByFullPath {
   '/squawks': typeof SquawksRoute
   '/live/$airport': typeof LiveAirportRoute
   '/replay/$id': typeof ReplayIdRoute
+  '/study/results': typeof StudyResultsRoute
   '/tower/$airport': typeof TowerAirportRoute
   '/live/': typeof LiveIndexRoute
+  '/study/': typeof StudyIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -68,8 +82,10 @@ export interface FileRoutesByTo {
   '/squawks': typeof SquawksRoute
   '/live/$airport': typeof LiveAirportRoute
   '/replay/$id': typeof ReplayIdRoute
+  '/study/results': typeof StudyResultsRoute
   '/tower/$airport': typeof TowerAirportRoute
   '/live': typeof LiveIndexRoute
+  '/study': typeof StudyIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -78,8 +94,10 @@ export interface FileRoutesById {
   '/squawks': typeof SquawksRoute
   '/live/$airport': typeof LiveAirportRoute
   '/replay/$id': typeof ReplayIdRoute
+  '/study/results': typeof StudyResultsRoute
   '/tower/$airport': typeof TowerAirportRoute
   '/live/': typeof LiveIndexRoute
+  '/study/': typeof StudyIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -89,8 +107,10 @@ export interface FileRouteTypes {
     | '/squawks'
     | '/live/$airport'
     | '/replay/$id'
+    | '/study/results'
     | '/tower/$airport'
     | '/live/'
+    | '/study/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -98,8 +118,10 @@ export interface FileRouteTypes {
     | '/squawks'
     | '/live/$airport'
     | '/replay/$id'
+    | '/study/results'
     | '/tower/$airport'
     | '/live'
+    | '/study'
   id:
     | '__root__'
     | '/'
@@ -107,8 +129,10 @@ export interface FileRouteTypes {
     | '/squawks'
     | '/live/$airport'
     | '/replay/$id'
+    | '/study/results'
     | '/tower/$airport'
     | '/live/'
+    | '/study/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -117,8 +141,10 @@ export interface RootRouteChildren {
   SquawksRoute: typeof SquawksRoute
   LiveAirportRoute: typeof LiveAirportRoute
   ReplayIdRoute: typeof ReplayIdRoute
+  StudyResultsRoute: typeof StudyResultsRoute
   TowerAirportRoute: typeof TowerAirportRoute
   LiveIndexRoute: typeof LiveIndexRoute
+  StudyIndexRoute: typeof StudyIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -165,6 +191,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReplayIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/study/': {
+      id: '/study/'
+      path: '/study'
+      fullPath: '/study/'
+      preLoaderRoute: typeof StudyIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/study/results': {
+      id: '/study/results'
+      path: '/study/results'
+      fullPath: '/study/results'
+      preLoaderRoute: typeof StudyResultsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tower/$airport': {
       id: '/tower/$airport'
       path: '/tower/$airport'
@@ -181,8 +221,10 @@ const rootRouteChildren: RootRouteChildren = {
   SquawksRoute: SquawksRoute,
   LiveAirportRoute: LiveAirportRoute,
   ReplayIdRoute: ReplayIdRoute,
+  StudyResultsRoute: StudyResultsRoute,
   TowerAirportRoute: TowerAirportRoute,
   LiveIndexRoute: LiveIndexRoute,
+  StudyIndexRoute: StudyIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
