@@ -19,25 +19,67 @@
   --font-sans: "B612", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "B612 Mono", ui-monospace, monospace;
 
+  /*
+   * Night, and any room under 200 lux: black, sRGB (0, 0, 0), as FAA-HF-STD-010A
+   * 5.4.1 asks. Every foreground colour is from that standard's palette, Table
+   * 5.13.1-I: White FFFFFF, Gray B3B3B3, Red FF1320, Orange FE930D, Blue 5E8DF6.
+   * Meanings follow its 5.2: red an alarm, orange an alert, blue advisory only,
+   * gray what can be ignored. scripts/check-contrast.mjs computes every pair.
+   */
   --color-bg: #000000;
   --color-panel: #0e0f10;
   --color-panel-strong: #17191b;
-  --color-line: #2c2f32;
-  --color-text: #f1f2ee;
-  --color-text-dim: #a3a6a1;
-  --color-phosphor: #f1f2ee;
-  --color-phosphor-dim: #3a3d40;
+  /* A line that carries a measurement (a tick, a slope, a ring): 4.1 to 1 on black. It was 2c2f32, 1.6 to 1. */
+  --color-line: #6e6e6e;
+  --color-text: #ffffff;
+  --color-text-dim: #b3b3b3;
+  --color-phosphor: #ffffff;
+  --color-phosphor-dim: #6e6e6e;
+  /* Aprons and terminals on the plan view: areas, not symbols, so they stay near the background. */
+  --color-ground: #1b1d1f;
+  --color-ground-strong: #3b3e41;
 
-  --color-critical: #ff453a;
-  --color-critical-ink: #12060a;
-  --color-warning: #ffb340;
-  --color-advisory: #64d2ff;
-  --color-info: #a3a6a1;
+  --color-critical: #ff1320;
+  --color-critical-ink: #000000;
+  --color-warning: #fe930d;
+  --color-advisory: #5e8df6;
+  --color-info: #b3b3b3;
 
   /* Legacy aliases; components migrate to the severity tokens above. */
-  --color-amber: #ffb340;
-  --color-red: #ff453a;
-  --color-cyan: #64d2ff;
+  --color-amber: #fe930d;
+  --color-red: #ff1320;
+  --color-cyan: #5e8df6;
+}
+
+/*
+ * Day. 010A 5.4.2 asks for a gray background in a tower in daytime, and 5.13.3
+ * says to exchange the palette's Gray and Black and then adjust the other
+ * colours until each is 3 to 1 against it (5.5). The palette itself was tested
+ * at 40 lux and below, so these darkened colours are derived and not tested:
+ * nobody has measured them on a calibrated display in a cab. What is checked is
+ * the arithmetic, by scripts/check-contrast.mjs.
+ */
+:root[data-ambient="day"] {
+  --color-bg: #b3b3b3;
+  --color-panel: #a8a8a8;
+  --color-panel-strong: #9e9e9e;
+  --color-line: #4a4a4a;
+  --color-text: #000000;
+  --color-text-dim: #262626;
+  --color-phosphor: #000000;
+  --color-phosphor-dim: #4a4a4a;
+  --color-ground: #a3a3a3;
+  --color-ground-strong: #8f8f8f;
+
+  --color-critical: #96000a;
+  --color-critical-ink: #ffffff;
+  --color-warning: #6f3900;
+  --color-advisory: #173a9e;
+  --color-info: #262626;
+
+  --color-amber: #6f3900;
+  --color-red: #96000a;
+  --color-cyan: #173a9e;
 }
 
 * {
@@ -79,7 +121,7 @@ body {
 }
 
 .radar-canvas {
-  background: #000;
+  background: var(--color-bg);
 }
 
 /* Severity chip: fixed-width tag so counts hold position as they change.

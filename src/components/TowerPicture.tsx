@@ -6,6 +6,8 @@ import type { Alert, SimState } from "#/sim/types";
 import { alertTiers, RadarMap, TIER_COLOR } from "./RadarMap";
 import { RunwayLane } from "./RunwayLane";
 import { SeparationPlot } from "./SeparationPlot";
+import { ResizeHandle } from "./ScreenLayout";
+import { useScreenLayout } from "#/lib/screen-layout";
 
 /** How long a mark that has stopped being heard stays drawn, as an outline, where it last was. */
 const LOST_SHOWN_S = 15;
@@ -108,7 +110,7 @@ const KEY: [string, [string, string][]][] = [
       ["Line across the box", "200 ft, under which a pair closing fast enough is critical."],
     ],
   ],
-  ["Colour", [["Amber or red", "a warning or a critical alert names that aircraft or runway. Nothing else in the picture is coloured. Under a replay, the timeline also marks advisories in blue and predictions in grey."]]],
+  ["Colour", [["Orange or red", "a warning or a critical alert names that aircraft or runway. Nothing else in the picture is coloured. Under a replay, the timeline also marks advisories in blue and predictions in grey."]]],
   [
     "Words under the lanes",
     [
@@ -316,6 +318,7 @@ export function TowerPicture({
   // The plan view colours a runway from the same alerts the lanes do.
   const shown = heeded.length < state.alerts.length ? { ...state, alerts: heeded } : state;
   const [pointed, setPointed] = useState<string | null>(null);
+  const layout = useScreenLayout();
   const [keyOpen, setKeyOpen] = useState(false);
   // Forecasts and advisories stay in the drawing's colours or out of it.
   const spoken = heeded
@@ -376,12 +379,17 @@ export function TowerPicture({
             </p>
           )}
         </div>
-        <aside className="hidden w-[30%] shrink-0 flex-col overflow-hidden border-l border-[var(--color-line)] lg:flex">
+        {layout.plan && <ResizeHandle field="planPct" from="right" label="Width of the plan view" />}
+        {layout.plan && (
+        <aside className="hidden shrink-0 flex-col overflow-hidden lg:flex" style={{ width: `${layout.planPct}%` }}>
           <RadarMap state={shown} highlightedIds={pointed ? [pointed] : NONE} companion ghosts={ghosts} {...radar} />
+          {layout.plot && (
           <div className="flex-none border-t border-[var(--color-line)] px-2 pt-1">
             <SeparationPlot state={shown} />
           </div>
+          )}
         </aside>
+        )}
       </div>
       <div className="relative border-t border-[var(--color-line)]">
         {lines.slice(0, SPOKEN_LINES).map(({ alert: a, others }) => (
@@ -404,7 +412,7 @@ export function TowerPicture({
               <span className="text-base text-[var(--color-text-dim)]">
                 {offLane(a).join(" and ")} on no runway&apos;s line
                 {/* The plan view is not shown on a narrow screen. */}
-                <span className="hidden lg:inline">: drawn in the plan view</span>.
+                {layout.plan && <span className="hidden lg:inline">: drawn in the plan view</span>}.
               </span>
             )}
           </div>
@@ -421,7 +429,7 @@ export function TowerPicture({
                 send the rest sideways into columns nobody can see. Made only while
                 open: a closed one is still laid out, and its columns made the
                 page ten pixels wider than the window. */}
-            {keyOpen && <div className="absolute inset-x-0 bottom-full z-10 max-h-[70vh] gap-8 overflow-y-auto border-t border-[var(--color-line)] bg-black px-6 py-3 leading-snug @[1050px]:max-h-none @[1050px]:columns-4 @[1050px]:font-sans @[1050px]:text-[13px]">
+            {keyOpen && <div className="absolute inset-x-0 bottom-full z-10 max-h-[70vh] gap-8 overflow-y-auto border-t border-[var(--color-line)] bg-[var(--color-bg)] px-6 py-3 leading-snug @[1050px]:max-h-none @[1050px]:columns-4 @[1050px]:font-sans @[1050px]:text-[13px]">
               {/* One column has no room for all 26 rows (2,015 px in a 591 px
                   sheet on a phone), and two or three columns with no height
                   limit would run off the top of a tablet: under four columns'

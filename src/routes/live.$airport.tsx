@@ -1,7 +1,9 @@
 import { projectionBasis } from "#/sim/alert-basis";
 import { pictureAge } from "#/sim/picture-age";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { ResizeHandle } from "#/components/ScreenLayout";
+import { useScreenLayout } from "#/lib/screen-layout";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { AlertsSidebar } from "#/components/AlertsSidebar";
@@ -149,6 +151,7 @@ function LiveAirport() {
 function LiveDashboard({ icao }: { icao: string }) {
   const apt = useMemo(() => AIRPORTS[icao], [icao]);
   const { state } = useLiveSim(apt);
+  const layout = useScreenLayout();
   const [hovered, setHovered] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const highlighted = hovered.length > 0 ? hovered : selected;
@@ -171,7 +174,7 @@ function LiveDashboard({ icao }: { icao: string }) {
       <h1 className="sr-only">
         {apt.name} ({apt.icao}) live air traffic
       </h1>
-      <GuideStrip mode="live" />
+      <GuideStrip mode="live" screen="scope" />
       <main className="relative flex flex-col lg:min-h-0 lg:flex-1">
         {/* The position's nameplate sits on the scope, top left, in place of
             a header row: which tower, the time, and how fresh the feed is. */}
@@ -218,7 +221,7 @@ function LiveDashboard({ icao }: { icao: string }) {
       {/* Drawn as old, and said so across the scope: the cards below it tell a
           controller what to do, from wherever the aircraft were. */}
       {old && (
-        <p role="status" className="pointer-events-none m-0 bg-black px-4 py-2 text-center text-lg font-bold lg:absolute lg:inset-x-0 lg:top-1/3 lg:z-20 lg:text-2xl">
+        <p role="status" className="pointer-events-none m-0 bg-[var(--color-bg)] px-4 py-2 text-center text-lg font-bold lg:absolute lg:inset-x-0 lg:top-1/3 lg:z-20 lg:text-2xl">
           {oldWords}
         </p>
       )}
@@ -244,10 +247,14 @@ function LiveDashboard({ icao }: { icao: string }) {
               />
             </div>
           </div>
-          <RunwayGatePanel state={state} />
+          {layout.gates && <RunwayGatePanel state={state} />}
         </div>
 
-        <div className="flex max-h-[70vh] flex-col border-[var(--color-line)] lg:max-h-none lg:min-h-0 lg:w-[480px] lg:shrink-0 lg:border-l">
+        {layout.strips && <ResizeHandle field="stripsPct" from="right" label="Width of the flight strips" />}
+        <div
+          className={`flex max-h-[70vh] flex-col lg:max-h-none lg:min-h-0 lg:w-[var(--strips-w)] lg:shrink-0 ${layout.strips ? "" : "lg:hidden"}`}
+          style={{ "--strips-w": `${layout.stripsPct}%` } as CSSProperties}
+        >
           <FlightStrips
             state={state}
             highlightedIds={highlighted}

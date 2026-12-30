@@ -1,7 +1,9 @@
 import { ALL_RECORDINGS } from "#/sim/recorded-replays";
 import { projectionBasis } from "#/sim/alert-basis";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
+import { ResizeHandle } from "#/components/ScreenLayout";
+import { useScreenLayout } from "#/lib/screen-layout";
 import { AlertsSidebar } from "#/components/AlertsSidebar";
 import { FlightStrips } from "#/components/FlightStrips";
 import { GuideStrip } from "#/components/GuideStrip";
@@ -81,6 +83,7 @@ function StartHere() {
 
 function Dashboard() {
   const { state, dispatch } = useSim();
+  const layout = useScreenLayout();
   const [hovered, setHovered] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [scenario, setScenario] = useState<ScenarioId>("nominal");
@@ -113,7 +116,7 @@ function Dashboard() {
       <h1 className="sr-only">
         ATC decision support: live conflict-alerting demo
       </h1>
-      <GuideStrip mode="simulation" />
+      <GuideStrip mode="simulation" screen="scope" />
       <HeaderBar
         state={state}
         scenario={scenario}
@@ -149,10 +152,14 @@ function Dashboard() {
               />
             </div>
           </div>
-          <RunwayGatePanel state={state} />
+          {layout.gates && <RunwayGatePanel state={state} />}
         </div>
 
-        <div className="flex max-h-[70vh] flex-col border-[var(--color-line)] lg:max-h-none lg:min-h-0 lg:w-[480px] lg:shrink-0 lg:border-l">
+        {layout.strips && <ResizeHandle field="stripsPct" from="right" label="Width of the flight strips" />}
+        <div
+          className={`flex max-h-[70vh] flex-col lg:max-h-none lg:min-h-0 lg:w-[var(--strips-w)] lg:shrink-0 ${layout.strips ? "" : "lg:hidden"}`}
+          style={{ "--strips-w": `${layout.stripsPct}%` } as CSSProperties}
+        >
           <FlightStrips
             state={state}
             highlightedIds={highlighted}

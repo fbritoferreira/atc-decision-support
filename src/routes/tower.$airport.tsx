@@ -51,7 +51,7 @@ function TowerScreen({ apt }: { apt: Airport }) {
       <h1 className="sr-only">{apt.name} tower screen, by runway</h1>
       {/* Opened cold, this reads as a real tower position. The strip says it is not. */}
       <div className="font-sans">
-        <GuideStrip mode="live" />
+        <GuideStrip mode="live" screen="lanes" />
       </div>
       <header className="flex flex-wrap items-baseline gap-x-8 gap-y-1 border-b border-[var(--color-line)] px-6 py-3">
         {/* The airport's name is the switch: a wall screen has no room for a separate control. */}

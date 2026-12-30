@@ -1,9 +1,11 @@
 import { projectionBasis } from "#/sim/alert-basis";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { AlertsSidebar } from "#/components/AlertsSidebar";
 import { RunwayGatePanel } from "#/components/RunwayGatePanel";
 import { GuideStrip } from "#/components/GuideStrip";
+import { ResizeHandle } from "#/components/ScreenLayout";
+import { useScreenLayout } from "#/lib/screen-layout";
 import { RadarMap } from "#/components/RadarMap";
 import { LaneKey, TowerPicture } from "#/components/TowerPicture";
 import { tick } from "#/sim/engine";
@@ -439,7 +441,8 @@ function Replay({ view }: { view: View }) {
   // no link could reach.
   const wantsRunway = Route.useSearch().view === "runway";
   const byRunway = wantsRunway && view.heights;
-  const keyBeside = Boolean(byRunway) && view.radio === undefined;
+  const layout = useScreenLayout();
+  const keyBeside = Boolean(byRunway) && view.radio === undefined && layout.side;
   const [tip, setTip] = useState<Mark[] | null>(null);
   const frame = Math.min(last, Math.floor(t));
   const state = frames[frame];
@@ -536,10 +539,14 @@ function Replay({ view }: { view: View }) {
 
   return (
     <div className="tower-display flex min-h-screen w-full flex-col bg-[var(--color-bg)] text-[var(--color-text)]">
-      <GuideStrip mode={view.mode} />
+      <GuideStrip mode={view.mode} screen={byRunway ? "lanes" : "scope"} />
 
       <main className={`relative flex flex-col lg:min-h-0 lg:flex-1 ${byRunway ? "lg:flex-row" : ""}`}>
-        <div className={`flex flex-col gap-3 lg:max-w-[440px] ${byRunway ? "lg:w-[440px] lg:shrink-0 lg:overflow-y-auto lg:p-3" : "lg:absolute lg:top-3 lg:left-3 lg:z-10"}`}>
+        {/* On the lane screen a viewer may put this column away or drag it wider; "Layout" in the strip above brings it back. Below 1024 px it stacks and is always shown. */}
+        <div
+          className={`flex flex-col gap-3 ${byRunway ? `lg:w-[var(--side-w)] lg:shrink-0 lg:overflow-y-auto lg:p-3 ${layout.side ? "" : "lg:hidden"}` : "lg:absolute lg:top-3 lg:left-3 lg:z-10 lg:max-w-[440px]"}`}
+          style={{ "--side-w": `${layout.sidePct}%` } as CSSProperties}
+        >
         <header className="panel px-4 py-3">
           <h1 className="m-0 text-[22px] leading-tight font-semibold">
             {view.title}
@@ -677,8 +684,9 @@ function Replay({ view }: { view: View }) {
         )}
         </div>
 
+        {byRunway && layout.side && <ResizeHandle field="sidePct" from="left" label="Width of the left column" />}
         {byRunway ? (
-          <div className="flex min-h-[60vh] flex-col lg:min-h-0 lg:flex-1">
+          <div className="flex min-h-[60vh] min-w-0 flex-col lg:min-h-0 lg:flex-1">
             <TowerPicture state={state} nowS={frame * STEP_S} keyBeside={keyBeside} radar={{ fitKey: view.id, ...view.radar }} />
           </div>
         ) : (
@@ -702,7 +710,7 @@ function Replay({ view }: { view: View }) {
             </div>
           </div>
           {/* The replay's state carries no observation of its own to print. */}
-          <RunwayGatePanel state={state} weather={false} />
+          {layout.gates && <RunwayGatePanel state={state} weather={false} />}
         </div>
         )}
       </main>
@@ -764,7 +772,7 @@ function Replay({ view }: { view: View }) {
 
         {/* Wide enough from 1024 px for both callsigns of a pair: at 220 px
             every proximity row read "JZA554 / RPA44…". */}
-        <div className="grid grid-cols-[minmax(0,220px)_1fr] gap-x-3 lg:grid-cols-[minmax(0,300px)_1fr]">
+        <div className={`grid grid-cols-[minmax(0,220px)_1fr] gap-x-3 lg:grid-cols-[minmax(0,300px)_1fr] ${layout.timeline ? "" : "lg:hidden"}`}>
           <div className="pt-[22px]">
             {lanes.map((l) => (
               <div key={l.key} className="h-4 truncate text-[12px] leading-3 text-[var(--color-text-dim)]" title={l.label}>
@@ -818,7 +826,7 @@ function Replay({ view }: { view: View }) {
               )}
             </div>
             {lanes.map((l) => (
-              <div key={l.key} className="relative mb-1 h-3 rounded-sm border border-[var(--color-line)] bg-black">
+              <div key={l.key} className="relative mb-1 h-3 rounded-sm border border-[var(--color-line)] bg-[var(--color-bg)]">
                 {l.cells.slice(0, last + 1).map((a, i) =>
                   a ? (
                     <span

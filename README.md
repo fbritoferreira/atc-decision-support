@@ -257,6 +257,7 @@ functions/api/               the two data proxies, traffic and weather
 selfhost/server.mjs          serves the site and the proxies in one container
 scripts/fp-analysis.mjs      false-positive sampling harness
 scripts/baseline-compare.mjs monolith vs detector population
+scripts/check-contrast.mjs   luminance contrast of every screen colour, night and day
 ```
 
 ## Data sources
